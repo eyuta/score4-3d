@@ -6,7 +6,6 @@ const THEME_ICONS: Record<ThemeId, string> = {
   classic: "♟",
   cyber: "⚡",
   planet: "🪐",
-  vivid: "🎨",
 };
 
 export function ThemeSelector() {
@@ -49,41 +48,25 @@ export function ThemeSelector() {
                         ? "rgba(212,175,55,0.25)"
                         : id === "cyber"
                         ? "rgba(0,245,255,0.2)"
-                        : id === "planet"
-                        ? "rgba(26,107,191,0.25)"
-                        : id === "vivid"
-                        ? "rgba(255,51,68,0.18)"
-                        : "rgba(255,51,51,0.18)",
+                        : "rgba(26,107,191,0.25)",
                     color:
                       id === "classic"
                         ? "#d4af37"
                         : id === "cyber"
                         ? "#00f5ff"
-                        : id === "planet"
-                        ? "#5599ff"
-                        : id === "vivid"
-                        ? "#ff3344"
-                        : "#ff3333",
+                        : "#5599ff",
                     boxShadow:
                       id === "classic"
                         ? "0 0 10px rgba(212,175,55,0.35), inset 0 1px 0 rgba(212,175,55,0.2)"
                         : id === "cyber"
                         ? "0 0 12px rgba(0,245,255,0.4), inset 0 1px 0 rgba(0,245,255,0.15)"
-                        : id === "planet"
-                        ? "0 0 12px rgba(26,107,191,0.45), inset 0 1px 0 rgba(68,136,255,0.15)"
-                        : id === "vivid"
-                        ? "0 0 10px rgba(255,51,68,0.35), inset 0 1px 0 rgba(255,51,68,0.2)"
-                        : "0 0 10px rgba(255,51,51,0.3), inset 0 1px 0 rgba(255,51,51,0.1)",
+                        : "0 0 12px rgba(26,107,191,0.45), inset 0 1px 0 rgba(68,136,255,0.15)",
                     border: `1px solid ${
                       id === "classic"
                         ? "rgba(212,175,55,0.4)"
                         : id === "cyber"
                         ? "rgba(0,245,255,0.4)"
-                        : id === "planet"
-                        ? "rgba(68,136,255,0.45)"
-                        : id === "vivid"
-                        ? "rgba(255,51,68,0.4)"
-                        : "rgba(255,51,51,0.35)"
+                        : "rgba(68,136,255,0.45)"
                     }`,
                   }
                 : {

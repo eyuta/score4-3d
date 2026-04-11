@@ -1,4 +1,4 @@
-export type ThemeId = "classic" | "cyber" | "planet" | "vivid";
+export type ThemeId = "classic" | "cyber" | "planet";
 
 export interface PieceMaterial {
   color: string;
@@ -95,6 +95,8 @@ export interface ThemeConfig {
   environmentIntensity?: number;
   /** When true, the Environment map is also used as the visible scene background (skybox) */
   useEnvironmentBackground?: boolean;
+  /** When true, render a procedural starfield as the scene background (planet/space themes) */
+  useStars?: boolean;
   /** Three.js scene background color — used when useEnvironmentBackground is false/absent */
   sceneBackground: string;
   /** App-level CSS background (gradient or color) */
@@ -257,7 +259,8 @@ const planet: ThemeConfig = {
   gridColor1: "#2a3a5c",
   gridColor2: "#1a2440",
   environmentPreset: "night",
-  useEnvironmentBackground: true,
+  useEnvironmentBackground: false,
+  useStars: true,
   sceneBackground: "#020818",
   appBackground:
     "linear-gradient(135deg, #010510 0%, #040d28 40%, #080422 70%, #010510 100%)",
@@ -276,62 +279,7 @@ const planet: ThemeConfig = {
   },
 };
 
-const vivid: ThemeConfig = {
-  id: "vivid",
-  name: "Vivid",
-  /** Pastel red — matte plastic (no metalness, high roughness for flat toy look) */
-  player1: { color: "#ff3344", roughness: 0.9, metalness: 0.0, baseEmissiveIntensity: 0 },
-  /** Pastel yellow — same flat matte treatment */
-  player2: { color: "#ffd600", roughness: 0.9, metalness: 0.0, baseEmissiveIntensity: 0 },
-  winColor: "#ff6699",
-  /** Matte white board — looks like painted wood, sharp SSAO shadows define edges */
-  boardMaterial: {
-    color: "#f5f5f5",
-    roughness: 1.0,
-    metalness: 0.0,
-    transmission: 0,
-    clearcoat: 0,
-    clearcoatRoughness: 0,
-    opacity: 1.0,
-  },
-  /** Matte white rods — same painted-wood feel, high roughness for flat reflections */
-  rodMaterial: {
-    color: "#eeeeee",
-    roughness: 0.95,
-    metalness: 0.0,
-    transmission: 0,
-    clearcoat: 0,
-    clearcoatRoughness: 0,
-    opacity: 1.0,
-  },
-  gridColor1: "#dddddd",
-  gridColor2: "#bbbbbb",
-  environmentPreset: "studio",
-  /** High environment intensity for bright, even studio lighting */
-  environmentIntensity: 1.5,
-  sceneBackground: "#ffffff",
-  appBackground: "linear-gradient(135deg, #ffffff 0%, #f0f0f5 50%, #ffffff 100%)",
-  appTextColor: "#222222",
-  /** Near-zero bloom — flat matte surfaces shouldn't glow */
-  bloom: { intensity: 0.05, luminanceThreshold: 0.9, luminanceSmoothing: 0.9 },
-  /** Soft vignette so pure white background doesn't feel blown out */
-  vignette: { offset: 0.25, darkness: 0.25 },
-  /** SSAO enabled at high intensity — crisp ambient occlusion shadows accentuate piece joints for the "toy" feel */
-  ssao: { enabled: true, radius: 0.08, intensity: 40, bias: 0.02 },
-  /** Slightly boosted exposure — makes the white pop and colours look vibrant */
-  toneMappingExposure: 1.2,
-  lighting: {
-    /** Maximum ambient — eliminates harsh shadows for a bright, flat toy aesthetic */
-    ambientIntensity: 1.5,
-    directionalIntensity: 0.8,
-    directionalColor: "#ffffff",
-    pointLight1Color: "#ffe0e0",
-    pointLight1Intensity: 0.3,
-    pointLight2Color: "#e0f0ff",
-    pointLight2Intensity: 0.2,
-  },
-};
 
-export const THEMES: Record<ThemeId, ThemeConfig> = { classic, cyber, planet, vivid };
+export const THEMES: Record<ThemeId, ThemeConfig> = { classic, cyber, planet };
 
-export const THEME_IDS: ThemeId[] = ["classic", "cyber", "planet", "vivid"];
+export const THEME_IDS: ThemeId[] = ["classic", "cyber", "planet"];
