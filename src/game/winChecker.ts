@@ -128,3 +128,99 @@ export function countThreats(
   }
   return threats;
 }
+
+/**
+ * Assist mode: find reach lines (3-in-a-row with one empty cell) for the current
+ * player and their opponent, returning pieces to highlight and immediately playable
+ * positions to show as guides.
+ *
+ * A position (ex, ey, ez) is "immediately playable" under gravity rules when all
+ * cells below it in column (ex, ey) are already occupied.
+ */
+export function getAssistInfo(
+  board: Board,
+  currentPlayer: Player
+): {
+  /** Coordinates of current player's pieces that form a 3-in-a-row (potential win). */
+  reachCells: Set<string>;
+  /** Immediately playable cells where current player can complete a 4-in-a-row. */
+  winMoves: [number, number, number][];
+  /** Coordinates of opponent's pieces that form a 3-in-a-row (danger). */
+  threatCells: Set<string>;
+  /** Immediately playable cells where opponent could complete a 4-in-a-row. */
+  blockMoves: [number, number, number][];
+} {
+  const playerBits = currentPlayer === 1 ? board.p1 : board.p2;
+  const oppBits = currentPlayer === 1 ? board.p2 : board.p1;
+  const occupied = board.p1 | board.p2;
+
+  const reachCells = new Set<string>();
+  const threatCells = new Set<string>();
+  const winMovesSet = new Set<string>();
+  const blockMovesSet = new Set<string>();
+  const winMoves: [number, number, number][] = [];
+  const blockMoves: [number, number, number][] = [];
+
+  /** True when the cell is the next gravity slot in its column (all below are filled). */
+  function isPlayable(ex: number, ey: number, ez: number): boolean {
+    for (let zz = 0; zz < ez; zz++) {
+      const idx = BigInt(zz * 16 + ey * 4 + ex);
+      if (!((occupied >> idx) & 1n)) return false;
+    }
+    return true;
+  }
+
+  for (const { mask, coords } of WIN_MASKS) {
+    // --- Current player's reach lines ---
+    if ((oppBits & mask) === 0n) {
+      let playerCount = 0;
+      let emptyCell: [number, number, number] | null = null;
+      for (const [x, y, z] of coords) {
+        const idx = BigInt(z * 16 + y * 4 + x);
+        if ((playerBits >> idx) & 1n) playerCount++;
+        else emptyCell = [x, y, z];
+      }
+      if (playerCount === 3 && emptyCell !== null) {
+        for (const [x, y, z] of coords) {
+          const idx = BigInt(z * 16 + y * 4 + x);
+          if ((playerBits >> idx) & 1n) reachCells.add(`${x},${y},${z}`);
+        }
+        const [ex, ey, ez] = emptyCell;
+        if (isPlayable(ex, ey, ez)) {
+          const key = `${ex},${ey},${ez}`;
+          if (!winMovesSet.has(key)) {
+            winMovesSet.add(key);
+            winMoves.push(emptyCell);
+          }
+        }
+      }
+    }
+
+    // --- Opponent's reach lines (threats to block) ---
+    if ((playerBits & mask) === 0n) {
+      let oppCount = 0;
+      let emptyCell: [number, number, number] | null = null;
+      for (const [x, y, z] of coords) {
+        const idx = BigInt(z * 16 + y * 4 + x);
+        if ((oppBits >> idx) & 1n) oppCount++;
+        else emptyCell = [x, y, z];
+      }
+      if (oppCount === 3 && emptyCell !== null) {
+        for (const [x, y, z] of coords) {
+          const idx = BigInt(z * 16 + y * 4 + x);
+          if ((oppBits >> idx) & 1n) threatCells.add(`${x},${y},${z}`);
+        }
+        const [ex, ey, ez] = emptyCell;
+        if (isPlayable(ex, ey, ez)) {
+          const key = `${ex},${ey},${ez}`;
+          if (!blockMovesSet.has(key)) {
+            blockMovesSet.add(key);
+            blockMoves.push(emptyCell);
+          }
+        }
+      }
+    }
+  }
+
+  return { reachCells, winMoves, threatCells, blockMoves };
+}
