@@ -32,45 +32,33 @@ export function GameInfo({
   const statusText = STATUS_TEXT[status](currentPlayer, mode);
   const isOver = status !== "playing";
 
+  const statusColor = isOver
+    ? status === "draw"
+      ? "text-slate-400"
+      : status === "player1_wins"
+      ? "text-emerald-400"
+      : "text-rose-400"
+    : "text-cyan-300";
+
   return (
-    <div
+    <div className="flex flex-col items-center gap-3 px-6 py-4 rounded-2xl border border-cyan-900/50 min-w-[300px]"
       style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 12,
-        padding: "12px 24px",
-        background: "#0f172a",
-        borderRadius: 12,
-        border: "1px solid #334155",
-        minWidth: 280,
+        background: "rgba(2,8,23,0.9)",
+        boxShadow: "0 0 24px rgba(6,182,212,0.1), inset 0 1px 0 rgba(6,182,212,0.08)",
       }}
     >
       {/* Status */}
-      <div
-        style={{
-          fontSize: isOver ? 22 : 18,
-          fontWeight: "bold",
-          color: isOver
-            ? status === "draw"
-              ? "#94a3b8"
-              : status === "player1_wins"
-              ? "#4ade80"
-              : "#f87171"
-            : "#f8fafc",
-          textAlign: "center",
-        }}
-      >
+      <div className={`font-bold font-mono text-center tracking-wide ${isOver ? "text-xl" : "text-lg"} ${statusColor}`}>
         {statusText}
       </div>
 
       {/* Controls row */}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+      <div className="flex gap-2 flex-wrap justify-center">
         {/* Game mode */}
         <select
           value={mode}
           onChange={(e) => onModeChange(e.target.value as GameMode)}
-          style={selectStyle}
+          className="bg-slate-900 text-cyan-200 border border-cyan-900 rounded-lg px-2.5 py-1.5 text-sm cursor-pointer font-mono focus:outline-none focus:border-cyan-500 hover:border-cyan-700 transition-colors"
         >
           <option value="pvp">👥 Player vs Player</option>
           <option value="pvc">🤖 Player vs CPU</option>
@@ -82,7 +70,7 @@ export function GameInfo({
           <select
             value={difficulty}
             onChange={(e) => onDifficultyChange(e.target.value as Difficulty)}
-            style={selectStyle}
+            className="bg-slate-900 text-cyan-200 border border-cyan-900 rounded-lg px-2.5 py-1.5 text-sm cursor-pointer font-mono focus:outline-none focus:border-cyan-500 hover:border-cyan-700 transition-colors"
           >
             <option value="easy">Easy</option>
             <option value="medium">Medium</option>
@@ -91,31 +79,14 @@ export function GameInfo({
         )}
 
         {/* Reset */}
-        <button onClick={onReset} style={buttonStyle}>
-          🔄 New Game
+        <button
+          onClick={onReset}
+          className="bg-slate-900 text-cyan-200 border border-cyan-900 rounded-lg px-4 py-1.5 text-sm cursor-pointer font-mono font-bold hover:bg-cyan-950 hover:border-cyan-600 hover:text-cyan-100 transition-all"
+          style={{ boxShadow: "0 0 8px rgba(6,182,212,0.05)" }}
+        >
+          ⟳ New Game
         </button>
       </div>
     </div>
   );
 }
-
-const selectStyle: React.CSSProperties = {
-  background: "#1e293b",
-  color: "#f8fafc",
-  border: "1px solid #475569",
-  borderRadius: 8,
-  padding: "6px 10px",
-  fontSize: 13,
-  cursor: "pointer",
-};
-
-const buttonStyle: React.CSSProperties = {
-  background: "#1e293b",
-  color: "#f8fafc",
-  border: "1px solid #475569",
-  borderRadius: 8,
-  padding: "6px 14px",
-  fontSize: 13,
-  cursor: "pointer",
-  fontWeight: "bold",
-};

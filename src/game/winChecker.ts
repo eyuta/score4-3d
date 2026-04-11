@@ -1,5 +1,5 @@
 import { BOARD_SIZE } from "./board";
-import type { Board, CellState, Player } from "./types";
+import type { Board, Player } from "./types";
 
 type Coord = [number, number, number]; // [x, y, z]
 type Line = Coord[];
@@ -77,18 +77,28 @@ function buildWinningLines(): Line[] {
 
 export const WINNING_LINES: Line[] = buildWinningLines();
 
+/** Bitmask for each winning line (bit index = z*16 + y*4 + x) */
+const WIN_MASKS: { mask: bigint; coords: Coord[] }[] = WINNING_LINES.map(
+  (line) => ({
+    coords: line,
+    mask: line.reduce(
+      (m, [x, y, z]) => m | (1n << BigInt(z * 16 + y * 4 + x)),
+      0n
+    ),
+  })
+);
+
 /**
- * Check if a player has won.
+ * Check if a player has won using bitmask operations.
  * Returns the winning line coordinates, or null if no win.
  */
 export function checkWin(
   board: Board,
   player: Player
 ): Coord[] | null {
-  for (const line of WINNING_LINES) {
-    if (line.every(([x, y, z]) => board[z][y][x] === player)) {
-      return line;
-    }
+  const playerBits = player === 1 ? board.p1 : board.p2;
+  for (const { mask, coords } of WIN_MASKS) {
+    if ((playerBits & mask) === mask) return coords;
   }
   return null;
 }
@@ -102,18 +112,19 @@ export function countThreats(
   player: Player,
   count: number
 ): number {
+  const playerBits = player === 1 ? board.p1 : board.p2;
+  const oppBits = player === 1 ? board.p2 : board.p1;
   let threats = 0;
-  for (const line of WINNING_LINES) {
+  for (const { mask, coords } of WIN_MASKS) {
+    // Skip if the opponent has any piece on this line
+    if ((oppBits & mask) !== 0n) continue;
+    // Count player pieces on this line
     let playerCount = 0;
-    let emptyCount = 0;
-    for (const [x, y, z] of line) {
-      const cell = board[z][y][x] as CellState;
-      if (cell === player) playerCount++;
-      else if (cell === 0) emptyCount++;
+    for (const [x, y, z] of coords) {
+      const idx = BigInt(z * 16 + y * 4 + x);
+      if ((playerBits >> idx) & 1n) playerCount++;
     }
-    if (playerCount === count && emptyCount === BOARD_SIZE - count) {
-      threats++;
-    }
+    if (playerCount === count) threats++;
   }
   return threats;
 }
