@@ -148,8 +148,8 @@ function FallingPiece({
     const obj = { y: PREVIEW_Y };
     const tween = gsap.to(obj, {
       y: wyTarget,
-      duration: 1.2,
-      ease: z === 0 ? "power2.out" : "elastic.out(1, 0.5)",
+      duration: 0.7,
+      ease: z === 0 ? "power2.out" : "elastic.out(1, 0.75)",
       onUpdate: () => {
         if (meshRef.current) {
           meshRef.current.position.y = obj.y;
@@ -624,8 +624,8 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
         />
       )}
 
-      {/* Heartbeat pulse on the last-placed ball (hidden while a new ball is falling) */}
-      {lastPlacedPiece && !fallingPiece && (
+      {/* Heartbeat pulse on the last-placed ball */}
+      {lastPlacedPiece && (
         <PulsePiece
           x={lastPlacedPiece.x}
           y={lastPlacedPiece.y}
