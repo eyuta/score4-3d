@@ -9,7 +9,7 @@ const THEME_ICONS: Record<ThemeId, string> = {
 };
 
 export function ThemeSelector() {
-  const { themeId, setThemeId, theme } = useTheme();
+  const { themeId, setThemeId } = useTheme();
   const isDark = true;
 
   return (
