@@ -36,6 +36,9 @@ export interface LightingConfig {
   ambientIntensity: number;
   directionalIntensity: number;
   directionalColor: string;
+  /** Optional second directional light for fill/rim lighting from an opposite angle */
+  directional2Intensity?: number;
+  directional2Color?: string;
   pointLight1Color: string;
   pointLight1Intensity: number;
   pointLight2Color: string;
@@ -106,36 +109,36 @@ export interface ThemeConfig {
 const classic: ThemeConfig = {
   id: "classic",
   name: "Classic",
-  /** Gold — roughness 0.25 for subtle diffuse reflection without mirror-like white-out */
-  player1: { color: "#d4af37", roughness: 0.25, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
-  /** Silver — roughness 0.25 to match gold; avoids blown highlights while keeping metallic sheen */
-  player2: { color: "#c0c0c0", roughness: 0.25, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
+  /** Gold — roughness 0.15 for a more polished, premium metallic sheen */
+  player1: { color: "#d4af37", roughness: 0.15, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
+  /** Silver — roughness 0.15 to match gold; polished mirror-like surface */
+  player2: { color: "#c0c0c0", roughness: 0.15, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
   winColor: "#fbbf24",
   boardMaterial: {
     color: "#3d2b1f",
-    roughness: 0.3,
-    metalness: 0.05,
+    roughness: 0.25,
+    metalness: 0.1,
     transmission: 0,
-    clearcoat: 0,
-    clearcoatRoughness: 0.3,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.2,
     opacity: 1.0,
   },
   /** Dark antique brass rod — clearly darker than gold/silver pieces so pieces stand out */
   rodMaterial: {
     color: "#6B4713",
-    roughness: 0.5,
-    metalness: 0.7,
+    roughness: 0.3,
+    metalness: 0.8,
     transmission: 0,
-    clearcoat: 0.5,
-    clearcoatRoughness: 0.2,
+    clearcoat: 0.8,
+    clearcoatRoughness: 0.1,
     opacity: 1.0,
   },
   gridColor1: "#6b4c35",
   gridColor2: "#4a3020",
   environmentPreset: "studio",
-  /** Moderate environment intensity — provides even fill light without washing out ACES tone mapping */
-  environmentIntensity: 0.8,
-  sceneBackground: "#1a1a1a",
+  /** Higher environment intensity for richer metallic reflections */
+  environmentIntensity: 1.2,
+  sceneBackground: "#1e1e1e",
   appBackground: "linear-gradient(135deg, #1a1a1a 0%, #222222 50%, #1a1a1a 100%)",
   appTextColor: "#e2e8f0",
   bloom: { intensity: 0.2, luminanceThreshold: 0.6, luminanceSmoothing: 0.9 },
@@ -143,14 +146,18 @@ const classic: ThemeConfig = {
   /** SSAO enabled to add depth shadows at piece joints and rod bases for clear positional reading */
   ssao: { enabled: true, radius: 0.12, intensity: 25, bias: 0.03 },
   lighting: {
-    ambientIntensity: 0.3,
-    /** Reduced from 1.0 to 0.6 to prevent highlight white-out under ACES tone mapping */
-    directionalIntensity: 0.6,
+    /** Raised ambient for better overall brightness */
+    ambientIntensity: 0.5,
+    /** Strong key light from upper-right diagonal for metallic highlights */
+    directionalIntensity: 1.0,
     directionalColor: "#ffe8c8",
+    /** Fill light from the opposite upper-left angle for even tone and reduced harsh shadows */
+    directional2Intensity: 0.5,
+    directional2Color: "#d0e8ff",
     pointLight1Color: "#fff5e0",
-    pointLight1Intensity: 0.6,
+    pointLight1Intensity: 0.8,
     pointLight2Color: "#ffd9a0",
-    pointLight2Intensity: 0.3,
+    pointLight2Intensity: 0.4,
   },
 };
 
