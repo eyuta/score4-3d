@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, Bloom, Vignette } from "@react-three/postprocessing";
@@ -12,10 +12,10 @@ interface Board3DProps {
   onMove: (move: Move) => void;
 }
 
-const CELL_SPACING = 1.8;
+const CELL_SPACING = 1.5;
 const LAYER_SPACING = 2.2;
 const BALL_RADIUS = 0.55;
-const ROD_RADIUS = 0.06;
+const ROD_RADIUS = 0.10;
 
 // y position of each layer's center: (z - 1.5) * LAYER_SPACING
 // Layer 0: -3.3, Layer 1: -1.1, Layer 2: 1.1, Layer 3: 3.3
@@ -29,7 +29,10 @@ const PLAYER_ROUGHNESS: Record<Player, number> = {
   1: 0.1,
   2: 0.15,
 };
-const WIN_COLOR = "#fbbf24";
+const WIN_COLORS: Record<Player, string> = {
+  1: "#fbbf24", // Amber highlight for P1 (gold) winning line
+  2: "#38bdf8", // Sky-blue highlight for P2 (silver) winning line
+};
 
 const BOARD_THICKNESS = 0.3;
 const BOARD_PADDING = 1.2;
@@ -66,7 +69,7 @@ function Piece({
   isWinning: boolean;
 }) {
   const [wx, wy, wz] = worldPos(x, y, z);
-  const color = isWinning ? WIN_COLOR : PLAYER_COLORS[player];
+  const color = isWinning ? WIN_COLORS[player] : PLAYER_COLORS[player];
   const roughness = isWinning ? 0.1 : PLAYER_ROUGHNESS[player];
   return (
     <mesh position={[wx, wy, wz]} castShadow>
@@ -109,7 +112,7 @@ function FallingPiece({
     const obj = { y: PREVIEW_Y };
     const tween = gsap.to(obj, {
       y: wyTarget,
-      duration: 0.6,
+      duration: 0.8,
       ease: "elastic.out(1, 0.5)",
       onUpdate: () => {
         if (meshRef.current) {
@@ -143,11 +146,13 @@ function Column({
   y,
   currentPlayer,
   isHovered,
+  isAnimating,
 }: {
   x: number;
   y: number;
   currentPlayer: Player;
   isHovered: boolean;
+  isAnimating: boolean;
 }) {
   const wx = (x - 1.5) * CELL_SPACING;
   const wz = (y - 1.5) * CELL_SPACING;
@@ -172,8 +177,8 @@ function Column({
           opacity={isHovered ? 0.95 : 0.8}
         />
       </mesh>
-      {/* Preview piece floating above the column on hover */}
-      {isHovered && (
+      {/* Preview piece floating above the column on hover, hidden while a ball is falling */}
+      {isHovered && !isAnimating && (
         <mesh position={[0, PREVIEW_Y, 0]}>
           <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
           <meshStandardMaterial
@@ -215,6 +220,44 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
   const isPlayingRef = useRef(isPlaying);
   useEffect(() => { boardRef.current = board; }, [board]);
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
+
+  // Track whether the latest board change was triggered by a human click.
+  // When true the human-click path already set fallingPiece, so the board-diff
+  // effect below must not start a second animation for the same cell.
+  const humanMoveRef = useRef(false);
+
+  // Track the previous board snapshot to detect newly placed pieces.
+  const prevBoardRef = useRef(board);
+
+  // Animate the piece that was just placed — works for both human and AI moves.
+  // useLayoutEffect runs before the browser paint, so the static Piece rendered
+  // at the final position is immediately hidden by the FallingPiece in the same
+  // commit, preventing a one-frame flash of the ball appearing at the bottom.
+  useLayoutEffect(() => {
+    const prevBoard = prevBoardRef.current;
+    prevBoardRef.current = board;
+    if (prevBoard === board) return;
+
+    // Human moves are already handled by handleColumnClick; skip them here.
+    if (humanMoveRef.current) {
+      humanMoveRef.current = false;
+      return;
+    }
+
+    // AI (or any non-human) move: find the newly placed cell and animate it.
+    for (let z = 0; z < BOARD_SIZE; z++) {
+      for (let y = 0; y < BOARD_SIZE; y++) {
+        for (let x = 0; x < BOARD_SIZE; x++) {
+          const oldCell = getCellState(prevBoard, x, y, z);
+          const newCell = getCellState(board, x, y, z);
+          if (oldCell === 0 && newCell !== 0) {
+            setFallingPiece({ x, y, z, player: newCell as Player, id: Date.now() });
+            return;
+          }
+        }
+      }
+    }
+  }, [board]);
 
   const { camera, raycaster, mouse } = useThree();
 
@@ -293,6 +336,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
 
   const handleColumnClick = useCallback(
     (x: number, y: number, z: number) => {
+      humanMoveRef.current = true;
       setFallingPiece({ x, y, z, player: currentPlayer, id: Date.now() });
       onMove({ x, y, z });
     },
@@ -383,6 +427,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
               hoveredColumn?.x === x &&
               hoveredColumn?.y === y
             }
+            isAnimating={fallingPiece !== null}
           />
         ))
       )}
