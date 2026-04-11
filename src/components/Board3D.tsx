@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { EffectComposer, Bloom, Vignette } from "@react-three/postprocessing";
+import { EffectComposer, Bloom, Vignette, SSAO } from "@react-three/postprocessing";
 import gsap from "gsap";
 import * as THREE from "three";
 import type { GameState, Move, Player } from "../game/types";
@@ -55,8 +55,10 @@ function Piece({
   const [wx, wy, wz] = worldPos(x, y, z);
   const mat = player === 1 ? theme.player1 : theme.player2;
   const color = isWinning ? theme.winColor : mat.color;
-  const roughness = isWinning ? 0.1 : mat.roughness;
-  const emissiveIntensity = isWinning ? 0.5 : mat.baseEmissiveIntensity;
+  const roughness = isWinning ? 0.0 : mat.roughness;
+  const emissiveIntensity = isWinning
+    ? Math.max(1.5, mat.baseEmissiveIntensity * 1.5)
+    : mat.baseEmissiveIntensity;
   return (
     <mesh position={[wx, wy, wz]} castShadow>
       <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
@@ -162,15 +164,16 @@ function Column({
       <mesh>
         <cylinderGeometry args={[ROD_RADIUS, ROD_RADIUS, rodHeight, 16]} />
         <meshPhysicalMaterial
-          color={isHovered ? color : theme.rodColor}
+          color={isHovered ? color : theme.rodMaterial.color}
           emissive={isHovered ? color : "#000000"}
           emissiveIntensity={isHovered ? 0.2 : 0}
-          roughness={0.35}
-          metalness={0}
-          clearcoat={1.0}
-          clearcoatRoughness={0.1}
-          transparent
-          opacity={isHovered ? 0.95 : 0.8}
+          roughness={theme.rodMaterial.roughness}
+          metalness={theme.rodMaterial.metalness}
+          clearcoat={theme.rodMaterial.clearcoat}
+          clearcoatRoughness={theme.rodMaterial.clearcoatRoughness}
+          transmission={theme.rodMaterial.transmission}
+          transparent={theme.rodMaterial.transmission > 0 || theme.rodMaterial.opacity < 1}
+          opacity={isHovered ? Math.min(theme.rodMaterial.opacity + 0.15, 1) : theme.rodMaterial.opacity}
         />
       </mesh>
       {/* Column area base pad — glowing footprint showing which column is targeted */}
@@ -402,7 +405,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
   }, [handleColumnClick]);
 
   const { theme } = useTheme();
-  const { lighting, bloom, vignette } = theme;
+  const { lighting, bloom, vignette, ssao } = theme;
 
   return (
     <>
@@ -440,10 +443,15 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
             CELL_SPACING * 3 + BOARD_PADDING,
           ]}
         />
-        <meshStandardMaterial
-          color={theme.boardColor}
-          roughness={theme.boardRoughness}
-          metalness={theme.boardMetalness}
+        <meshPhysicalMaterial
+          color={theme.boardMaterial.color}
+          roughness={theme.boardMaterial.roughness}
+          metalness={theme.boardMaterial.metalness}
+          transmission={theme.boardMaterial.transmission}
+          clearcoat={theme.boardMaterial.clearcoat}
+          clearcoatRoughness={theme.boardMaterial.clearcoatRoughness}
+          transparent={theme.boardMaterial.transmission > 0 || theme.boardMaterial.opacity < 1}
+          opacity={theme.boardMaterial.opacity}
         />
       </mesh>
 
@@ -455,7 +463,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
           0,
         ]}
         opacity={0.4}
-        blur={theme.id === "vivid" ? 0.5 : 2}
+        blur={theme.boardMaterial.roughness >= 0.9 ? 0.5 : 2}
         scale={10}
       />
 
@@ -539,14 +547,21 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
 
       <OrbitControls enablePan={false} minDistance={8} maxDistance={30} />
 
-      {/* Post-processing: bloom + vignette driven by theme */}
-      <EffectComposer>
+      {/* Post-processing: bloom + vignette driven by theme; SSAO for toy-depth themes */}
+      <EffectComposer enableNormalPass={ssao.enabled}>
         <Bloom
           intensity={bloom.intensity}
           luminanceThreshold={bloom.luminanceThreshold}
           luminanceSmoothing={bloom.luminanceSmoothing}
         />
         <Vignette eskil={false} offset={vignette.offset} darkness={vignette.darkness} />
+        {ssao.enabled ? (
+          <SSAO
+            radius={ssao.radius}
+            intensity={ssao.intensity}
+            bias={ssao.bias}
+          />
+        ) : <></>}
       </EffectComposer>
     </>
   );

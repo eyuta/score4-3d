@@ -8,6 +8,18 @@ export interface PieceMaterial {
   baseEmissiveIntensity: number;
 }
 
+/** Material for board base and rods — supports glass via transmission */
+export interface SurfaceMaterial {
+  color: string;
+  roughness: number;
+  metalness: number;
+  /** Glass-like transmission: 0 = opaque, 1 = fully transparent glass (meshPhysicalMaterial) */
+  transmission: number;
+  clearcoat: number;
+  clearcoatRoughness: number;
+  opacity: number;
+}
+
 export interface LightingConfig {
   ambientIntensity: number;
   directionalIntensity: number;
@@ -29,6 +41,14 @@ export interface VignetteConfig {
   darkness: number;
 }
 
+export interface SSAOConfig {
+  enabled: boolean;
+  /** Radius of the AO sampling hemisphere */
+  radius: number;
+  intensity: number;
+  bias: number;
+}
+
 export interface ThemeConfig {
   id: ThemeId;
   name: string;
@@ -37,10 +57,10 @@ export interface ThemeConfig {
   /** P2 piece material */
   player2: PieceMaterial;
   winColor: string;
-  boardColor: string;
-  boardRoughness: number;
-  boardMetalness: number;
-  rodColor: string;
+  /** Board base mesh material (supports glass via transmission) */
+  boardMaterial: SurfaceMaterial;
+  /** Rod/column mesh material (supports glass via transmission) */
+  rodMaterial: SurfaceMaterial;
   gridColor1: string;
   gridColor2: string;
   /** @react-three/drei Environment preset */
@@ -63,6 +83,7 @@ export interface ThemeConfig {
   appTextColor: string;
   bloom: BloomConfig;
   vignette: VignetteConfig;
+  ssao: SSAOConfig;
   lighting: LightingConfig;
 }
 
@@ -72,10 +93,25 @@ const classic: ThemeConfig = {
   player1: { color: "#d4af37", roughness: 0.1, metalness: 1.0, baseEmissiveIntensity: 0 },
   player2: { color: "#c0c0c0", roughness: 0.15, metalness: 1.0, baseEmissiveIntensity: 0 },
   winColor: "#fbbf24",
-  boardColor: "#3d2b1f",
-  boardRoughness: 0.3,
-  boardMetalness: 0.05,
-  rodColor: "#5c4033",
+  boardMaterial: {
+    color: "#3d2b1f",
+    roughness: 0.3,
+    metalness: 0.05,
+    transmission: 0,
+    clearcoat: 0,
+    clearcoatRoughness: 0.3,
+    opacity: 1.0,
+  },
+  /** Varnished wood rod — clearcoat gives a lacquered shine; opacity < 1 lets you see pieces inside */
+  rodMaterial: {
+    color: "#5c4033",
+    roughness: 0.35,
+    metalness: 0,
+    transmission: 0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.1,
+    opacity: 0.8,
+  },
   gridColor1: "#6b4c35",
   gridColor2: "#4a3020",
   environmentPreset: "studio",
@@ -84,6 +120,7 @@ const classic: ThemeConfig = {
   appTextColor: "#e2e8f0",
   bloom: { intensity: 0.2, luminanceThreshold: 0.6, luminanceSmoothing: 0.9 },
   vignette: { offset: 0.3, darkness: 0.6 },
+  ssao: { enabled: false, radius: 0.1, intensity: 30, bias: 0.5 },
   lighting: {
     ambientIntensity: 0.3,
     directionalIntensity: 1.0,
@@ -98,53 +135,92 @@ const classic: ThemeConfig = {
 const cyber: ThemeConfig = {
   id: "cyber",
   name: "Cyber",
-  player1: { color: "#00f5ff", roughness: 0.1, metalness: 0.7, baseEmissiveIntensity: 0.6 },
-  player2: { color: "#ff2d9b", roughness: 0.1, metalness: 0.7, baseEmissiveIntensity: 0.6 },
+  /** Fluorescent blue — high emissive so neon bleeds into the glass rods via Bloom */
+  player1: { color: "#00f5ff", roughness: 0.0, metalness: 0.1, baseEmissiveIntensity: 3.0 },
+  /** Fluorescent pink — same treatment */
+  player2: { color: "#ff2d9b", roughness: 0.0, metalness: 0.1, baseEmissiveIntensity: 3.0 },
   winColor: "#f0ff00",
-  boardColor: "#060d1a",
-  boardRoughness: 0.2,
-  boardMetalness: 0.4,
-  rodColor: "#0a1a30",
-  gridColor1: "#00d4e0",
-  gridColor2: "#061428",
+  /** Transparent glass board — pieces appear to float in mid-air */
+  boardMaterial: {
+    color: "#80e8ff",
+    roughness: 0.05,
+    metalness: 0,
+    transmission: 0.92,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    opacity: 1.0,
+  },
+  /** Fully transparent glass rods — neon pieces glow through them */
+  rodMaterial: {
+    color: "#40d8ff",
+    roughness: 0.0,
+    metalness: 0,
+    transmission: 1.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.0,
+    opacity: 1.0,
+  },
+  gridColor1: "#00ffff",
+  gridColor2: "#ff00aa",
   environmentPreset: "night",
-  sceneBackground: "#000510",
-  appBackground: "linear-gradient(135deg, #000510 0%, #000c22 50%, #000510 100%)",
+  sceneBackground: "#000000",
+  appBackground: "linear-gradient(135deg, #000000 0%, #000c22 50%, #000000 100%)",
   appTextColor: "#e2e8f0",
-  bloom: { intensity: 1.5, luminanceThreshold: 0.2, luminanceSmoothing: 0.9 },
-  vignette: { offset: 0.4, darkness: 0.85 },
+  bloom: { intensity: 2.5, luminanceThreshold: 0.1, luminanceSmoothing: 0.9 },
+  vignette: { offset: 0.4, darkness: 0.9 },
+  ssao: { enabled: false, radius: 0.1, intensity: 30, bias: 0.5 },
   lighting: {
-    ambientIntensity: 0.1,
-    directionalIntensity: 0.4,
+    ambientIntensity: 0.05,
+    directionalIntensity: 0.3,
     directionalColor: "#6090ff",
     pointLight1Color: "#00ffff",
-    pointLight1Intensity: 1.2,
+    pointLight1Intensity: 1.5,
     pointLight2Color: "#ff00aa",
-    pointLight2Intensity: 0.9,
+    pointLight2Intensity: 1.2,
   },
 };
 
 const vivid: ThemeConfig = {
   id: "vivid",
   name: "Vivid",
-  player1: { color: "#ff3333", roughness: 0.85, metalness: 0.0, baseEmissiveIntensity: 0 },
-  player2: { color: "#2266ff", roughness: 0.85, metalness: 0.0, baseEmissiveIntensity: 0 },
-  winColor: "#ffdd00",
-  boardColor: "#c47a2e",
-  boardRoughness: 0.9,
-  boardMetalness: 0.0,
-  rodColor: "#8b4513",
-  gridColor1: "#d4883a",
-  gridColor2: "#a05a1a",
-  environmentPreset: "dawn",
-  sceneBackground: "#f0e8d0",
-  appBackground: "linear-gradient(135deg, #fff8ec 0%, #fef4e0 50%, #fff8ec 100%)",
+  /** Bright red matte plastic — toy-like */
+  player1: { color: "#ff3333", roughness: 0.9, metalness: 0.0, baseEmissiveIntensity: 0 },
+  /** Bright yellow matte plastic — toy-like */
+  player2: { color: "#ffdd00", roughness: 0.9, metalness: 0.0, baseEmissiveIntensity: 0 },
+  winColor: "#ff6600",
+  /** Matte white painted wood — toy/LEGO aesthetic */
+  boardMaterial: {
+    color: "#ffffff",
+    roughness: 1.0,
+    metalness: 0.0,
+    transmission: 0,
+    clearcoat: 0,
+    clearcoatRoughness: 0.5,
+    opacity: 1.0,
+  },
+  /** Matte white painted wood rods */
+  rodMaterial: {
+    color: "#f0f0f0",
+    roughness: 1.0,
+    metalness: 0.0,
+    transmission: 0,
+    clearcoat: 0,
+    clearcoatRoughness: 0.5,
+    opacity: 1.0,
+  },
+  gridColor1: "#dddddd",
+  gridColor2: "#cccccc",
+  environmentPreset: "studio",
+  sceneBackground: "#ffffff",
+  appBackground: "linear-gradient(135deg, #ffffff 0%, #f8f8f8 50%, #ffffff 100%)",
   appTextColor: "#1a1a2e",
   bloom: { intensity: 0.0, luminanceThreshold: 0.9, luminanceSmoothing: 0.9 },
   vignette: { offset: 0.0, darkness: 0.0 },
+  /** SSAO enhances toy-like depth at piece joints */
+  ssao: { enabled: true, radius: 0.08, intensity: 40, bias: 0.03 },
   lighting: {
-    ambientIntensity: 1.6,
-    directionalIntensity: 2.5,
+    ambientIntensity: 1.8,
+    directionalIntensity: 2.8,
     directionalColor: "#ffffff",
     pointLight1Color: "#ffffff",
     pointLight1Intensity: 0.0,
