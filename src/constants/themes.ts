@@ -71,7 +71,8 @@ export interface ThemeConfig {
   player1: PieceMaterial;
   /** P2 piece material */
   player2: PieceMaterial;
-  winColor: string;
+  /** Win highlight color per player: index 0 = player 1, index 1 = player 2 */
+  winColor: [string, string];
   /** Board base mesh material (supports glass via transmission) */
   boardMaterial: SurfaceMaterial;
   /** Rod/column mesh material (supports glass via transmission) */
@@ -113,7 +114,8 @@ const classic: ThemeConfig = {
   player1: { color: "#d4af37", roughness: 0.15, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
   /** Silver — roughness 0.15 to match gold; polished mirror-like surface */
   player2: { color: "#c0c0c0", roughness: 0.15, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
-  winColor: "#fbbf24",
+  /** Gold player wins → warm amber glow; Silver player wins → whitish glow */
+  winColor: ["#fbbf24", "#e8e8ff"],
   boardMaterial: {
     color: "#3d2b1f",
     roughness: 0.25,
@@ -168,7 +170,7 @@ const cyber: ThemeConfig = {
   player1: { color: "#00f5ff", roughness: 0.0, metalness: 0.1, baseEmissiveIntensity: 3.0 },
   /** Fluorescent pink — same treatment */
   player2: { color: "#ff2d9b", roughness: 0.0, metalness: 0.1, baseEmissiveIntensity: 3.0 },
-  winColor: "#f0ff00",
+  winColor: ["#f0ff00", "#f0ff00"],
   /** Transparent glass board — fully refractive with a subtle cyan emissive glow so it catches neon bloom */
   boardMaterial: {
     color: "#80e8ff",
@@ -225,7 +227,7 @@ const planet: ThemeConfig = {
   player1: { color: "#1a6bbf", roughness: 0.35, metalness: 0.05, baseEmissiveIntensity: 0.15 },
   /** Mars — rusty orange-red, matte dusty surface */
   player2: { color: "#c1440e", roughness: 0.75, metalness: 0.0, baseEmissiveIntensity: 0.05 },
-  winColor: "#f9d71c",
+  winColor: ["#f9d71c", "#f9d71c"],
   /** Glass board blending into space — near-fully transparent with subtle blue tint */
   boardMaterial: {
     color: "#aabbdd",

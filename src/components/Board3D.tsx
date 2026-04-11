@@ -62,7 +62,7 @@ function Piece({
 }) {
   const [wx, wy, wz] = worldPos(x, y, z);
   const mat = player === 1 ? theme.player1 : theme.player2;
-  const color = isWinning ? theme.winColor : mat.color;
+  const color = isWinning ? theme.winColor[player - 1] : mat.color;
   const roughness = isWinning ? 0.0 : mat.roughness;
   const emissiveIntensity = isWinning
     ? Math.max(1.5, mat.baseEmissiveIntensity * 1.5)
@@ -103,7 +103,7 @@ function PulsePiece({
   const matRef = useRef<THREE.MeshPhysicalMaterial>(null);
   const [wx, wy, wz] = worldPos(x, y, z);
   const mat = player === 1 ? theme.player1 : theme.player2;
-  const color = isWinning ? theme.winColor : mat.color;
+  const color = isWinning ? theme.winColor[player - 1] : mat.color;
 
   useFrame(({ clock }) => {
     if (!meshRef.current || !matRef.current) return;
@@ -348,8 +348,8 @@ function PlanetPiece({
       <sphereGeometry args={[BALL_RADIUS, 64, 64]} />
       <meshStandardMaterial
         map={isWinning ? null : texture}
-        color={isWinning ? theme.winColor : "#ffffff"}
-        emissive={emissiveIntensity > 0 ? (isWinning ? theme.winColor : mat.color) : "#000000"}
+        color={isWinning ? theme.winColor[player - 1] : "#ffffff"}
+        emissive={emissiveIntensity > 0 ? (isWinning ? theme.winColor[player - 1] : mat.color) : "#000000"}
         emissiveIntensity={emissiveIntensity}
         roughness={isWinning ? 0.0 : mat.roughness}
         metalness={mat.metalness}
@@ -395,7 +395,7 @@ function PlanetPulsePiece({
       <meshStandardMaterial
         ref={matRef}
         map={isWinning ? null : texture}
-        color={isWinning ? theme.winColor : "#ffffff"}
+        color={isWinning ? theme.winColor[player - 1] : "#ffffff"}
         emissive={mat.color}
         emissiveIntensity={0.3}
         roughness={isWinning ? 0.1 : mat.roughness}
