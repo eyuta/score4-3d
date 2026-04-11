@@ -1214,8 +1214,8 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
         />
       )}
 
-      {/* Heartbeat pulse on the last-placed ball (hidden while a new ball is falling) */}
-      {lastPlacedPiece && !fallingPiece && (
+      {/* Heartbeat pulse on the last-placed ball */}
+      {lastPlacedPiece && (
         theme.id === "planet" ? (
           <PlanetPulsePiece
             x={lastPlacedPiece.x}
