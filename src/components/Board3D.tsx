@@ -9,6 +9,7 @@ import type { GameState, Move, Player } from "../game/types";
 import { BOARD_SIZE, getCellState, getDropZ } from "../game/board";
 import { getAssistInfo } from "../game/winChecker";
 import { useTheme } from "../hooks/useTheme";
+import { useSound } from "../hooks/useSound";
 import type { ThemeConfig } from "../constants/themes";
 
 interface Board3DProps {
@@ -130,6 +131,125 @@ function PulsePiece({
   );
 }
 
+// ---------------------------------------------------------------------------
+// Camera shake — briefly offsets camera position on landing impact
+// ---------------------------------------------------------------------------
+
+interface CameraShakeProps {
+  trigger: number; // increment to fire a shake
+}
+
+function CameraShake({ trigger }: CameraShakeProps) {
+  const { camera } = useThree();
+  const originRef = useRef<THREE.Vector3 | null>(null);
+  const tweenRef = useRef<gsap.core.Tween | null>(null);
+
+  useEffect(() => {
+    if (trigger === 0) return;
+    tweenRef.current?.kill();
+
+    // Capture current camera position as the baseline
+    if (!originRef.current) originRef.current = camera.position.clone();
+    const origin = originRef.current.clone();
+    const obj = { t: 0 };
+    tweenRef.current = gsap.to(obj, {
+      t: 1,
+      duration: 0.45,
+      ease: "power2.out",
+      onUpdate: () => {
+        const decay = Math.exp(-obj.t * 10);
+        const freq = 40;
+        camera.position.x = origin.x + Math.sin(obj.t * freq) * 0.06 * decay;
+        camera.position.y = origin.y + Math.cos(obj.t * freq * 1.3) * 0.04 * decay;
+      },
+      onComplete: () => {
+        camera.position.copy(origin);
+      },
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trigger]);
+
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Landing sparks — burst of small quads shooting outward from the impact point
+// ---------------------------------------------------------------------------
+
+interface SparksProps {
+  position: [number, number, number];
+  color: string;
+  id: number; // increment to remount and replay
+}
+
+const SPARK_COUNT = 16;
+
+function Sparks({ position, color, id }: SparksProps) {
+  type SparkData = {
+    ref: React.RefObject<THREE.Mesh | null>;
+    dir: THREE.Vector3;
+  };
+
+  const sparks = useRef<SparkData[]>(
+    Array.from({ length: SPARK_COUNT }, () => ({
+      ref: { current: null } as React.RefObject<THREE.Mesh | null>,
+      dir: new THREE.Vector3(
+        Math.random() * 2 - 1,
+        Math.random() * 0.8 + 0.4,
+        Math.random() * 2 - 1
+      ).normalize(),
+    }))
+  );
+
+  useEffect(() => {
+    // Reset all spark meshes to origin, then animate outward
+    sparks.current.forEach(({ ref, dir }) => {
+      if (!ref.current) return;
+      ref.current.position.set(...position);
+      ref.current.visible = true;
+      const speed = 0.8 + Math.random() * 1.2;
+      const obj = { t: 0 };
+      gsap.to(obj, {
+        t: 1,
+        duration: 0.5 + Math.random() * 0.3,
+        ease: "power2.out",
+        onUpdate: () => {
+          if (!ref.current) return;
+          ref.current.position.set(
+            position[0] + dir.x * speed * obj.t,
+            position[1] + dir.y * speed * obj.t - 4.9 * obj.t * obj.t * 0.1,
+            position[2] + dir.z * speed * obj.t
+          );
+          (ref.current.material as THREE.MeshStandardMaterial).opacity =
+            1 - obj.t;
+        },
+        onComplete: () => {
+          if (ref.current) ref.current.visible = false;
+        },
+      });
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  return (
+    <>
+      {sparks.current.map((spark, i) => (
+        <mesh key={i} ref={spark.ref as React.RefObject<THREE.Mesh>} visible={false}>
+          <boxGeometry args={[0.06, 0.06, 0.06]} />
+          <meshStandardMaterial
+            color={color}
+            emissive={color}
+            emissiveIntensity={1.5}
+            transparent
+            opacity={1}
+            depthWrite={false}
+          />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
 /** Piece that animates falling from PREVIEW_Y down to its target position with a bounce */
 function FallingPiece({
   x,
@@ -137,6 +257,7 @@ function FallingPiece({
   z,
   player,
   onDone,
+  onLand,
   theme,
 }: {
   x: number;
@@ -144,15 +265,21 @@ function FallingPiece({
   z: number;
   player: Player;
   onDone: () => void;
+  onLand?: () => void;
   theme: ThemeConfig;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const [wx, wyTarget, wz] = worldPos(x, y, z);
   const onDoneRef = useRef(onDone);
+  const onLandRef = useRef(onLand);
 
   useEffect(() => {
     onDoneRef.current = onDone;
   }, [onDone]);
+
+  useEffect(() => {
+    onLandRef.current = onLand;
+  }, [onLand]);
 
   useEffect(() => {
     if (!meshRef.current) return;
@@ -167,6 +294,7 @@ function FallingPiece({
         }
       },
       onComplete: () => {
+        onLandRef.current?.();
         onDoneRef.current();
       },
     });
@@ -563,6 +691,22 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
     useState<LastPlacedPieceState | null>(null);
 
   const [hoveredColumn, setHoveredColumn] = useState<{ x: number; y: number } | null>(null);
+
+  // Camera shake + sparks state
+  const [shakeTrigger, setShakeTrigger] = useState(0);
+  const [sparks, setSparks] = useState<{ pos: [number, number, number]; color: string; id: number } | null>(null);
+
+  // Sound
+  const { playLand, playWin } = useSound();
+
+  // Fire win sound once when game transitions to a win state
+  const prevStatusRef = useRef(status);
+  useEffect(() => {
+    if (prevStatusRef.current === "playing" && (status === "player1_wins" || status === "player2_wins")) {
+      playWin();
+    }
+    prevStatusRef.current = status;
+  }, [status, playWin]);
 
   // Keep a ref in sync so useFrame can read without stale closure
   const hoveredColumnRef = useRef<{ x: number; y: number } | null>(null);
@@ -989,6 +1133,12 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
             z={fallingPiece.z}
             player={fallingPiece.player}
             onDone={() => {
+              // Play landing sound + camera shake + sparks
+              playLand();
+              setShakeTrigger((n) => n + 1);
+              const [wx, wy, wz] = worldPos(fallingPiece.x, fallingPiece.y, fallingPiece.z);
+              const mat = fallingPiece.player === 1 ? theme.player1 : theme.player2;
+              setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
               setLastPlacedPiece({
                 x: fallingPiece.x,
                 y: fallingPiece.y,
@@ -1006,6 +1156,16 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
             y={fallingPiece.y}
             z={fallingPiece.z}
             player={fallingPiece.player}
+            onLand={() => {
+              // Play landing sound
+              playLand();
+              // Camera shake
+              setShakeTrigger((n) => n + 1);
+              // Spark burst at landing position
+              const [wx, wy, wz] = worldPos(fallingPiece.x, fallingPiece.y, fallingPiece.z);
+              const mat = fallingPiece.player === 1 ? theme.player1 : theme.player2;
+              setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
+            }}
             onDone={() => {
               setLastPlacedPiece({
                 x: fallingPiece.x,
@@ -1018,6 +1178,19 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
             theme={theme}
           />
         )
+      )}
+
+      {/* Camera shake effect on piece landing */}
+      <CameraShake trigger={shakeTrigger} />
+
+      {/* Landing spark particles */}
+      {sparks && (
+        <Sparks
+          key={`sparks-${sparks.id}`}
+          position={sparks.pos}
+          color={sparks.color}
+          id={sparks.id}
+        />
       )}
 
       {/* Heartbeat pulse on the last-placed ball (hidden while a new ball is falling) */}
