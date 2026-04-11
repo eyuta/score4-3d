@@ -159,9 +159,9 @@ function AppContent() {
         }}
       >
         {view === "3d" ? (
-          <Board3D gameState={state} onMove={handleHumanMove} assistMode={assistMode} />
+          <Board3D gameState={state} onMove={handleHumanMove} assistMode={assistMode} isAiTurn={isAiTurn} />
         ) : (
-          <BoardFlat gameState={state} onMove={handleHumanMove} assistMode={assistMode} />
+          <BoardFlat gameState={state} onMove={handleHumanMove} assistMode={assistMode} isAiTurn={isAiTurn} />
         )}
       </div>
 

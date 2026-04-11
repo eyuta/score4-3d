@@ -7,6 +7,7 @@ interface BoardFlatProps {
   gameState: GameState;
   onMove: (move: Move) => void;
   assistMode?: boolean;
+  isAiTurn?: boolean;
 }
 
 const PLAYER_COLORS: Record<Player, string> = {
@@ -130,9 +131,10 @@ function Cell2D({
   );
 }
 
-export function BoardFlat({ gameState, onMove, assistMode }: BoardFlatProps) {
+export function BoardFlat({ gameState, onMove, assistMode, isAiTurn }: BoardFlatProps) {
   const { board, currentPlayer, status, winningLine } = gameState;
   const isPlaying = status === "playing";
+  const isInteractive = isPlaying && !isAiTurn;
 
   const winSet = new Set(
     (winningLine ?? []).map(([wx, wy, wz]) => `${wx},${wy},${wz}`)
@@ -181,7 +183,7 @@ export function BoardFlat({ gameState, onMove, assistMode }: BoardFlatProps) {
                     isThreat={!!(assistInfo?.threatCells.has(key))}
                     isWinGuide={winGuideSet.has(key)}
                     isBlockGuide={blockGuideSet.has(key)}
-                    canClick={isPlaying}
+                    canClick={isInteractive}
                     currentPlayer={currentPlayer}
                     onMove={onMove}
                   />

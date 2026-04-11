@@ -16,6 +16,7 @@ interface Board3DProps {
   gameState: GameState;
   onMove: (move: Move) => void;
   assistMode?: boolean;
+  isAiTurn?: boolean;
 }
 
 const CELL_SPACING = 1.8;
@@ -685,7 +686,7 @@ function RendererSettings() {
 }
 
 /** Inner scene rendered inside <Canvas> */
-function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
+function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps) {
   const { board, currentPlayer, status, winningLine } = gameState;
   const isPlaying = status === "playing";
 
@@ -723,8 +724,10 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
   const hoveredColumnRef = useRef<{ x: number; y: number } | null>(null);
   const boardRef = useRef(board);
   const isPlayingRef = useRef(isPlaying);
+  const isAiTurnRef = useRef(!!isAiTurn);
   useEffect(() => { boardRef.current = board; }, [board]);
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
+  useEffect(() => { isAiTurnRef.current = !!isAiTurn; }, [isAiTurn]);
 
   // Track whether the latest board change was triggered by a human click.
   // When true the human-click path already set fallingPiece, so the board-diff
@@ -826,7 +829,7 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
   // including shallow (side) views where box raycasting causes outer columns to occlude
   // the inner four center columns.
   useFrame(() => {
-    if (!isPlayingRef.current) {
+    if (!isPlayingRef.current || isAiTurnRef.current) {
       if (hoveredColumnRef.current !== null) {
         hoveredColumnRef.current = null;
         setHoveredColumn(null);
@@ -945,7 +948,7 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
 
       // Drop the piece only when the finger was dragged (not a simple tap).
       // Simple taps generate a synthetic click event which handleBoardClick handles.
-      if (isDraggingRef.current && isPlayingRef.current) {
+      if (isDraggingRef.current && isPlayingRef.current && !isAiTurnRef.current) {
         const col = hoveredColumnRef.current;
         if (col) {
           const dropZ = getDropZ(boardRef.current, col.x, col.y);
@@ -970,6 +973,7 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
   // distance, so reading hoveredColumnRef here is always consistent with what the player sees.
   const handleBoardClick = useCallback(() => {
     if (!isPlayingRef.current) return;
+    if (isAiTurnRef.current) return;
     if (isDraggingRef.current) return;
     const col = hoveredColumnRef.current;
     if (!col) return;
@@ -1272,7 +1276,7 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
   );
 }
 
-export function Board3D({ gameState, onMove, assistMode }: Board3DProps) {
+export function Board3D({ gameState, onMove, assistMode, isAiTurn }: Board3DProps) {
   return (
     <div style={{ width: "100%", height: "580px" }}>
       <Canvas
@@ -1282,7 +1286,7 @@ export function Board3D({ gameState, onMove, assistMode }: Board3DProps) {
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
       >
         <Suspense fallback={null}>
-          <Board3DScene gameState={gameState} onMove={onMove} assistMode={assistMode} />
+          <Board3DScene gameState={gameState} onMove={onMove} assistMode={assistMode} isAiTurn={isAiTurn} />
         </Suspense>
       </Canvas>
     </div>
