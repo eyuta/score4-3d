@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, Bloom, Vignette } from "@react-three/postprocessing";
@@ -12,10 +12,10 @@ interface Board3DProps {
   onMove: (move: Move) => void;
 }
 
-const CELL_SPACING = 1.8;
+const CELL_SPACING = 1.5;
 const LAYER_SPACING = 2.2;
 const BALL_RADIUS = 0.55;
-const ROD_RADIUS = 0.06;
+const ROD_RADIUS = 0.10;
 
 // y position of each layer's center: (z - 1.5) * LAYER_SPACING
 // Layer 0: -3.3, Layer 1: -1.1, Layer 2: 1.1, Layer 3: 3.3
@@ -29,7 +29,10 @@ const PLAYER_ROUGHNESS: Record<Player, number> = {
   1: 0.1,
   2: 0.15,
 };
-const WIN_COLOR = "#fbbf24";
+const WIN_COLORS: Record<Player, string> = {
+  1: "#fbbf24", // Amber highlight for P1 (gold) winning line
+  2: "#38bdf8", // Sky-blue highlight for P2 (silver) winning line
+};
 
 const BOARD_THICKNESS = 0.3;
 const BOARD_PADDING = 1.2;
@@ -66,7 +69,7 @@ function Piece({
   isWinning: boolean;
 }) {
   const [wx, wy, wz] = worldPos(x, y, z);
-  const color = isWinning ? WIN_COLOR : PLAYER_COLORS[player];
+  const color = isWinning ? WIN_COLORS[player] : PLAYER_COLORS[player];
   const roughness = isWinning ? 0.1 : PLAYER_ROUGHNESS[player];
   return (
     <mesh position={[wx, wy, wz]} castShadow>
@@ -109,7 +112,7 @@ function FallingPiece({
     const obj = { y: PREVIEW_Y };
     const tween = gsap.to(obj, {
       y: wyTarget,
-      duration: 0.6,
+      duration: 0.8,
       ease: "elastic.out(1, 0.5)",
       onUpdate: () => {
         if (meshRef.current) {
@@ -143,11 +146,13 @@ function Column({
   y,
   currentPlayer,
   isHovered,
+  isAnimating,
 }: {
   x: number;
   y: number;
   currentPlayer: Player;
   isHovered: boolean;
+  isAnimating: boolean;
 }) {
   const wx = (x - 1.5) * CELL_SPACING;
   const wz = (y - 1.5) * CELL_SPACING;
@@ -188,8 +193,8 @@ function Column({
           />
         </mesh>
       )}
-      {/* Preview piece floating above the column on hover */}
-      {isHovered && (
+      {/* Preview piece floating above the column on hover, hidden while a ball is falling */}
+      {isHovered && !isAnimating && (
         <mesh position={[0, PREVIEW_Y, 0]}>
           <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
           <meshStandardMaterial
@@ -232,16 +237,52 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
   useEffect(() => { boardRef.current = board; }, [board]);
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
 
+  // Track whether the latest board change was triggered by a human click.
+  // When true the human-click path already set fallingPiece, so the board-diff
+  // effect below must not start a second animation for the same cell.
+  const humanMoveRef = useRef(false);
+
+  // Track the previous board snapshot to detect newly placed pieces.
+  const prevBoardRef = useRef(board);
+
+  // Animate the piece that was just placed — works for both human and AI moves.
+  // useLayoutEffect runs before the browser paint, so the static Piece rendered
+  // at the final position is immediately hidden by the FallingPiece in the same
+  // commit, preventing a one-frame flash of the ball appearing at the bottom.
+  useLayoutEffect(() => {
+    const prevBoard = prevBoardRef.current;
+    prevBoardRef.current = board;
+    if (prevBoard === board) return;
+
+    // Human moves are already handled by handleColumnClick; skip them here.
+    if (humanMoveRef.current) {
+      humanMoveRef.current = false;
+      return;
+    }
+
+    // AI (or any non-human) move: find the newly placed cell and animate it.
+    for (let z = 0; z < BOARD_SIZE; z++) {
+      for (let y = 0; y < BOARD_SIZE; y++) {
+        for (let x = 0; x < BOARD_SIZE; x++) {
+          const oldCell = getCellState(prevBoard, x, y, z);
+          const newCell = getCellState(board, x, y, z);
+          if (oldCell === 0 && newCell !== 0) {
+            setFallingPiece({ x, y, z, player: newCell as Player, id: Date.now() });
+            return;
+          }
+        }
+      }
+    }
+  }, [board]);
+
   const { camera, raycaster, mouse } = useThree();
 
   const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
 
-  // Refs for the 16 invisible tile meshes (one per column, indexed gx * BOARD_SIZE + gy)
-  const tileRefs = useRef<(THREE.Mesh | null)[]>(new Array(BOARD_SIZE * BOARD_SIZE).fill(null));
-
-  // Per-frame hover: raycast against the invisible column tiles to find the targeted column.
-  // Tile-based raycasting gives accurate per-column detection from any camera angle,
-  // including shallow (side) views where ray-to-axis math produces ambiguous results.
+  // Per-frame hover: find the column whose vertical axis is closest to the camera ray.
+  // Ray-to-axis distance is computed analytically, so it works from any camera angle
+  // including shallow (side) views where box raycasting causes outer columns to occlude
+  // the inner four center columns.
   useFrame(() => {
     if (!isPlayingRef.current) {
       if (hoveredColumnRef.current !== null) {
@@ -253,18 +294,37 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
     }
 
     raycaster.setFromCamera(mouse, camera);
+    const ray = raycaster.ray;
 
-    // Collect live tile mesh references
-    const tiles = tileRefs.current.filter((m): m is THREE.Mesh => m !== null);
-    const intersects = raycaster.intersectObjects(tiles, false);
+    // n = rayDir × (0,1,0) — perpendicular to both the ray and the vertical column axis
+    const n = new THREE.Vector3().crossVectors(ray.direction, new THREE.Vector3(0, 1, 0));
+    const nLen = n.length();
 
     let bestCol: { x: number; y: number } | null = null;
+    let bestDist = CELL_SPACING / 2; // accept only the nearest column within half a cell
 
-    if (intersects.length > 0) {
-      const hitMesh = intersects[0].object as THREE.Mesh;
-      const idx = tileRefs.current.indexOf(hitMesh);
-      if (idx !== -1) {
-        bestCol = { x: Math.floor(idx / BOARD_SIZE), y: idx % BOARD_SIZE };
+    for (let gx = 0; gx < BOARD_SIZE; gx++) {
+      for (let gy = 0; gy < BOARD_SIZE; gy++) {
+        const wx = (gx - 1.5) * CELL_SPACING;
+        const wz = (gy - 1.5) * CELL_SPACING;
+
+        let dist: number;
+        if (nLen < 1e-6) {
+          // Ray is nearly vertical — distance is the XZ offset of the ray origin from the column
+          const dx = ray.origin.x - wx;
+          const dz = ray.origin.z - wz;
+          dist = Math.sqrt(dx * dx + dz * dz);
+        } else {
+          // Distance between the camera ray (infinite line) and the column's vertical axis
+          // Formula: |(Q - P) · n| / |n|  where P = ray origin, Q = column base
+          const toAxis = new THREE.Vector3(wx - ray.origin.x, -ray.origin.y, wz - ray.origin.z);
+          dist = Math.abs(toAxis.dot(n)) / nLen;
+        }
+
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestCol = { x: gx, y: gy };
+        }
       }
     }
 
@@ -292,23 +352,23 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
 
   const handleColumnClick = useCallback(
     (x: number, y: number, z: number) => {
+      humanMoveRef.current = true;
       setFallingPiece({ x, y, z, player: currentPlayer, id: Date.now() });
       onMove({ x, y, z });
     },
     [currentPlayer, onMove]
   );
 
-  // Build a stable per-column click handler using the column's (gx, gy) coordinates.
-  // This is called from each invisible tile's onClick so clicks from any camera angle
-  // reliably target the correct column.
-  const handleTileClick = useCallback(
-    (gx: number, gy: number) => {
-      if (!isPlayingRef.current) return;
-      const dropZ = getDropZ(boardRef.current, gx, gy);
-      if (dropZ !== -1) handleColumnClick(gx, gy, dropZ);
-    },
-    [handleColumnClick]
-  );
+  // Build a stable click handler that forwards the click to the currently hovered column.
+  // Hover detection (useFrame above) already identifies the nearest column via ray-to-axis
+  // distance, so reading hoveredColumnRef here is always consistent with what the player sees.
+  const handleBoardClick = useCallback(() => {
+    if (!isPlayingRef.current) return;
+    const col = hoveredColumnRef.current;
+    if (!col) return;
+    const dropZ = getDropZ(boardRef.current, col.x, col.y);
+    if (dropZ !== -1) handleColumnClick(col.x, col.y, dropZ);
+  }, [handleColumnClick]);
 
   return (
     <>
@@ -362,28 +422,13 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
         scale={10}
       />
 
-      {/* 16 invisible column tiles — one per (x, y) grid position.
-          Each tile is a full-height box that spans the entire column volume so it can be
-          hit by the raycaster from any camera angle (top-down AND side views).
-          Hover detection uses raycaster.intersectObjects against these tiles (see useFrame above).
-          Click events are handled directly per-tile, bypassing the old single overlay box. */}
-      {Array.from({ length: BOARD_SIZE }, (_, gx) =>
-        Array.from({ length: BOARD_SIZE }, (_, gy) => {
-          const wx = (gx - 1.5) * CELL_SPACING;
-          const wz = (gy - 1.5) * CELL_SPACING;
-          return (
-            <mesh
-              key={`tile-${gx}-${gy}`}
-              ref={(el) => { tileRefs.current[gx * BOARD_SIZE + gy] = el; }}
-              position={[wx, 0, wz]}
-              onClick={() => handleTileClick(gx, gy)}
-            >
-              <boxGeometry args={[CELL_SPACING, rodHeight, CELL_SPACING]} />
-              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-            </mesh>
-          );
-        })
-      )}
+      {/* Single invisible click-capture box spanning the whole board.
+          Hover detection is handled geometrically via ray-to-axis distance (see useFrame),
+          so clicks are simply forwarded to the currently highlighted column. */}
+      <mesh position={[0, 0, 0]} onClick={handleBoardClick}>
+        <boxGeometry args={[CELL_SPACING * BOARD_SIZE, rodHeight, CELL_SPACING * BOARD_SIZE]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
 
       {/* 16 visual columns — one per (x, y) grid position */}
       {Array.from({ length: BOARD_SIZE }, (_, x) =>
@@ -398,6 +443,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
               hoveredColumn?.x === x &&
               hoveredColumn?.y === y
             }
+            isAnimating={fallingPiece !== null}
           />
         ))
       )}
