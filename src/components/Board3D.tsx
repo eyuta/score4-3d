@@ -30,11 +30,9 @@ const BOARD_THICKNESS = 0.3;
 const BOARD_PADDING = 1.2;
 const BOARD_Y_OFFSET = 0.15; // gap between rods bottom and board top
 
-/** Planet theme texture URLs (public domain, via GitHub CDN) */
-const EARTH_TEXTURE_URL =
-  "https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg";
-const MARS_TEXTURE_URL =
-  "https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/mars_1k_color.jpg";
+/** Planet theme texture paths (served from public/textures/planets/) */
+const EARTH_TEXTURE_URL = "/textures/planets/earth_atmos_2048.jpg";
+const MARS_TEXTURE_URL = "/textures/planets/mars_1k_color.jpg";
 
 /** World-space position for board cell [z][y][x] */
 function worldPos(x: number, y: number, z: number): [number, number, number] {
@@ -342,6 +340,28 @@ function PlanetFallingPiece({
   );
 }
 
+/** Planet theme — preview piece floating above the hovered column */
+function PlanetPreviewBall({ player, theme }: { player: Player; theme: ThemeConfig }) {
+  const texUrl = player === 1 ? EARTH_TEXTURE_URL : MARS_TEXTURE_URL;
+  const texture = useLoader(THREE.TextureLoader, texUrl);
+  const mat = player === 1 ? theme.player1 : theme.player2;
+  return (
+    <mesh position={[0, PREVIEW_Y, 0]}>
+      <sphereGeometry args={[BALL_RADIUS, 64, 64]} />
+      <meshStandardMaterial
+        map={texture}
+        color="#ffffff"
+        emissive={mat.color}
+        emissiveIntensity={Math.max(0.3, mat.baseEmissiveIntensity)}
+        roughness={mat.roughness}
+        metalness={mat.metalness}
+        transparent
+        opacity={0.7}
+      />
+    </mesh>
+  );
+}
+
 /** Interactive column: visual rod + hover highlight driven by scene-level ray detection */
 function Column({
   x,
@@ -403,18 +423,22 @@ function Column({
       )}
       {/* Preview piece floating above the column on hover, hidden while a ball is falling */}
       {isHovered && !isAnimating && (
-        <mesh position={[0, PREVIEW_Y, 0]}>
-          <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
-          <meshStandardMaterial
-            color={color}
-            emissive={color}
-            emissiveIntensity={Math.max(0.3, mat.baseEmissiveIntensity)}
-            roughness={mat.roughness}
-            metalness={mat.metalness}
-            transparent
-            opacity={0.7}
-          />
-        </mesh>
+        theme.id === "planet" ? (
+          <PlanetPreviewBall player={currentPlayer} theme={theme} />
+        ) : (
+          <mesh position={[0, PREVIEW_Y, 0]}>
+            <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
+            <meshStandardMaterial
+              color={color}
+              emissive={color}
+              emissiveIntensity={Math.max(0.3, mat.baseEmissiveIntensity)}
+              roughness={mat.roughness}
+              metalness={mat.metalness}
+              transparent
+              opacity={0.7}
+            />
+          </mesh>
+        )
       )}
     </group>
   );
