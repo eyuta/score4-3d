@@ -221,8 +221,13 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
   const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
   const rodBottom = -(1.5 * LAYER_SPACING) - BALL_RADIUS;
   const rodTop = (BOARD_SIZE - 1.5) * LAYER_SPACING + BALL_RADIUS;
-  // Each column "owns" a cell that is CELL_SPACING wide; half-width is the hover radius
-  const HOVER_RADIUS = CELL_SPACING / 2; // 0.9
+  // Each column "owns" a cell CELL_SPACING wide; half-width is the hover radius
+  const HOVER_RADIUS = CELL_SPACING / 2;
+  // Epsilon for detecting a near-vertical ray (XZ direction magnitude near zero)
+  const MIN_DENOM = 1e-6;
+  // Extra Y tolerance below/above rod ends so shallow-angle rays still register
+  const ROD_Y_BUFFER_BELOW = 1; // one unit below the rod base
+  const ROD_Y_BUFFER_ABOVE = 2; // two units above the rod top (preview piece)
 
   // Per-frame custom hover: find the column whose vertical axis is nearest to the mouse ray.
   // This replaces per-mesh hitbox cylinders, which caused outer columns to occlude inner ones
@@ -258,8 +263,8 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
         const denom = b * b + d * d;
 
         let closestX: number, closestZ: number;
-        if (denom < 1e-6) {
-          // Ray is nearly vertical — closest XZ point is the ray origin
+        if (denom < MIN_DENOM) {
+          // Ray is nearly vertical — closest XZ point is the ray origin projected down
           closestX = ray.origin.x;
           closestZ = ray.origin.z;
         } else {
@@ -267,7 +272,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
           if (s < 0) continue; // intersection is behind the camera
           // Only consider intersection within or just above/below rod height
           const closestY = ray.origin.y + s * ray.direction.y;
-          if (closestY < rodBottom - 1 || closestY > rodTop + 2) continue;
+          if (closestY < rodBottom - ROD_Y_BUFFER_BELOW || closestY > rodTop + ROD_Y_BUFFER_ABOVE) continue;
           closestX = ray.origin.x + s * b;
           closestZ = ray.origin.z + s * d;
         }
@@ -382,7 +387,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
           box does NOT need onPointerMove / onPointerEnter. */}
       <mesh position={[0, 0, 0]} onClick={handleOverlayClick}>
         <boxGeometry args={[boardXZSize, rodHeight, boardXZSize]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
 
       {/* 16 visual columns — one per (x, y) grid position */}
