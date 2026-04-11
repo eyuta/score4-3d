@@ -8,6 +8,8 @@ interface GameInfoProps {
   onDifficultyChange: (d: Difficulty) => void;
   onModeChange: (m: GameMode) => void;
   onReset: () => void;
+  onUndo: () => void;
+  canUndo: boolean;
 }
 
 const STATUS_TEXT: Record<GameStatus, (p: Player, mode: GameMode) => string> = {
@@ -28,6 +30,8 @@ export function GameInfo({
   onDifficultyChange,
   onModeChange,
   onReset,
+  onUndo,
+  canUndo,
 }: GameInfoProps) {
   const statusText = STATUS_TEXT[status](currentPlayer, mode);
   const isOver = status !== "playing";
@@ -86,6 +90,18 @@ export function GameInfo({
         >
           ⟳ New Game
         </button>
+
+        {/* Undo (hidden in CPU vs CPU mode) */}
+        {mode !== "cvc" && (
+          <button
+            onClick={onUndo}
+            disabled={!canUndo}
+            className="bg-slate-900 text-cyan-200 border border-cyan-900 rounded-lg px-4 py-1.5 text-sm font-mono font-bold transition-all disabled:opacity-30 disabled:cursor-not-allowed enabled:cursor-pointer enabled:hover:bg-cyan-950 enabled:hover:border-cyan-600 enabled:hover:text-cyan-100"
+            style={{ boxShadow: "0 0 8px rgba(6,182,212,0.05)" }}
+          >
+            ↩ Undo
+          </button>
+        )}
       </div>
     </div>
   );
