@@ -20,14 +20,15 @@ export function Board3D({ gameState, onMove }: Board3DProps) {
         camera={{ position: [8, 8, 12], fov: 45 }}
         shadows
       >
-        <ambientLight intensity={0.6} />
-        <directionalLight position={[10, 15, 10]} intensity={0.8} castShadow />
-        <pointLight position={[-10, -10, -10]} intensity={0.3} />
+        <ambientLight intensity={0.4} />
+        <directionalLight position={[10, 15, 10]} intensity={0.7} castShadow />
+        <pointLight position={[-10, -10, -10]} color="#06b6d4" intensity={0.5} />
+        <pointLight position={[10, -5, -5]} color="#7c3aed" intensity={0.3} />
 
-        {board.map((layer, z) => (
+        {Array.from({ length: 4 }, (_, z) => (
           <BoardLayer3D
             key={z}
-            layer={layer}
+            board={board}
             z={z}
             yOffset={(z - 1.5) * LAYER_SPACING}
             currentPlayer={currentPlayer}

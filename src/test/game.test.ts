@@ -1,18 +1,23 @@
 import { describe, it, expect } from "vitest";
-import { createBoard, applyMove, getValidMoves, isBoardFull } from "../game/board";
+import { createBoard, applyMove, getValidMoves, isBoardFull, getCellState } from "../game/board";
 import { checkWin, WINNING_LINES, countThreats } from "../game/winChecker";
 
 describe("createBoard", () => {
-  it("creates a 4x4x4 board of zeros", () => {
+  it("creates an empty bitboard with p1=0n and p2=0n", () => {
     const board = createBoard();
-    expect(board).toHaveLength(4);
-    board.forEach((layer) => {
-      expect(layer).toHaveLength(4);
-      layer.forEach((row) => {
-        expect(row).toHaveLength(4);
-        row.forEach((cell) => expect(cell).toBe(0));
-      });
-    });
+    expect(board.p1).toBe(0n);
+    expect(board.p2).toBe(0n);
+  });
+
+  it("all 64 cells are empty on a new board", () => {
+    const board = createBoard();
+    for (let z = 0; z < 4; z++) {
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          expect(getCellState(board, x, y, z)).toBe(0);
+        }
+      }
+    }
   });
 });
 
@@ -104,8 +109,10 @@ describe("applyMove", () => {
   it("places a piece correctly and does not mutate the original", () => {
     const board = createBoard();
     const next = applyMove(board, { x: 1, y: 2, z: 3 }, 1);
-    expect(next[3][2][1]).toBe(1);
-    expect(board[3][2][1]).toBe(0); // original untouched
+    expect(getCellState(next, 1, 2, 3)).toBe(1);
+    expect(getCellState(board, 1, 2, 3)).toBe(0); // original untouched
+    // Bitboard: original p1 must still be 0
+    expect(board.p1).toBe(0n);
   });
 });
 
