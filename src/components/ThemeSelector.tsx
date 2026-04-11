@@ -5,13 +5,12 @@ import type { ThemeId } from "../constants/themes";
 const THEME_ICONS: Record<ThemeId, string> = {
   classic: "♟",
   cyber: "⚡",
-  vivid: "🎨",
   planet: "🪐",
 };
 
 export function ThemeSelector() {
-  const { themeId, setThemeId, theme } = useTheme();
-  const isDark = theme.id !== "vivid";
+  const { themeId, setThemeId } = useTheme();
+  const isDark = true;
 
   return (
     <div

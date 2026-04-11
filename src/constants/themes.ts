@@ -1,4 +1,4 @@
-export type ThemeId = "classic" | "cyber" | "vivid" | "planet";
+export type ThemeId = "classic" | "cyber" | "planet";
 
 export interface PieceMaterial {
   color: string;
@@ -188,55 +188,6 @@ const cyber: ThemeConfig = {
   },
 };
 
-const vivid: ThemeConfig = {
-  id: "vivid",
-  name: "Vivid",
-  /** Bright red matte plastic — toy-like */
-  player1: { color: "#ff3333", roughness: 0.9, metalness: 0.0, baseEmissiveIntensity: 0 },
-  /** Bright yellow matte plastic — toy-like */
-  player2: { color: "#ffdd00", roughness: 0.9, metalness: 0.0, baseEmissiveIntensity: 0 },
-  winColor: "#ff6600",
-  /** Matte white painted wood — toy/LEGO aesthetic */
-  boardMaterial: {
-    color: "#ffffff",
-    roughness: 1.0,
-    metalness: 0.0,
-    transmission: 0,
-    clearcoat: 0,
-    clearcoatRoughness: 0.5,
-    opacity: 1.0,
-  },
-  /** Matte white painted wood rods */
-  rodMaterial: {
-    color: "#f0f0f0",
-    roughness: 1.0,
-    metalness: 0.0,
-    transmission: 0,
-    clearcoat: 0,
-    clearcoatRoughness: 0.5,
-    opacity: 1.0,
-  },
-  gridColor1: "#dddddd",
-  gridColor2: "#cccccc",
-  environmentPreset: "studio",
-  sceneBackground: "#ffffff",
-  appBackground: "linear-gradient(135deg, #ffffff 0%, #f8f8f8 50%, #ffffff 100%)",
-  appTextColor: "#1a1a2e",
-  bloom: { intensity: 0.0, luminanceThreshold: 0.9, luminanceSmoothing: 0.9 },
-  vignette: { offset: 0.0, darkness: 0.0 },
-  /** SSAO enhances toy-like depth at piece joints */
-  ssao: { enabled: true, radius: 0.08, intensity: 40, bias: 0.03 },
-  lighting: {
-    ambientIntensity: 1.8,
-    directionalIntensity: 2.8,
-    directionalColor: "#ffffff",
-    pointLight1Color: "#ffffff",
-    pointLight1Intensity: 0.0,
-    pointLight2Color: "#ffffff",
-    pointLight2Intensity: 0.0,
-  },
-};
-
 const planet: ThemeConfig = {
   id: "planet",
   name: "Planet",
@@ -286,6 +237,6 @@ const planet: ThemeConfig = {
   },
 };
 
-export const THEMES: Record<ThemeId, ThemeConfig> = { classic, cyber, vivid, planet };
+export const THEMES: Record<ThemeId, ThemeConfig> = { classic, cyber, planet };
 
-export const THEME_IDS: ThemeId[] = ["classic", "cyber", "vivid", "planet"];
+export const THEME_IDS: ThemeId[] = ["classic", "cyber", "planet"];

@@ -26,7 +26,7 @@ function AppContent() {
     reset();
   }
 
-  const isDark = theme.id !== "vivid";
+  const isDark = true;
 
   return (
     <div
