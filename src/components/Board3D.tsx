@@ -6,6 +6,8 @@ import gsap from "gsap";
 import * as THREE from "three";
 import type { GameState, Move, Player } from "../game/types";
 import { BOARD_SIZE, getCellState, getDropZ } from "../game/board";
+import { useTheme } from "../hooks/useTheme";
+import type { ThemeConfig } from "../constants/themes";
 
 interface Board3DProps {
   gameState: GameState;
@@ -21,26 +23,9 @@ const ROD_RADIUS = 0.06;
 // Layer 0: -3.3, Layer 1: -1.1, Layer 2: 1.1, Layer 3: 3.3
 const PREVIEW_Y = (BOARD_SIZE - 1.5) * LAYER_SPACING; // just above the top layer (~5.5)
 
-const PLAYER_COLORS: Record<Player, string> = {
-  1: "#d4af37", // P1: Gold
-  2: "#c0c0c0", // P2: Silver
-};
-const PLAYER_ROUGHNESS: Record<Player, number> = {
-  1: 0.1,
-  2: 0.15,
-};
-const WIN_COLOR = "#fbbf24";
-
 const BOARD_THICKNESS = 0.3;
 const BOARD_PADDING = 1.2;
 const BOARD_Y_OFFSET = 0.15; // gap between rods bottom and board top
-
-// Post-processing constants
-const BLOOM_INTENSITY = 0.2;
-const BLOOM_LUMINANCE_THRESHOLD = 0.6;
-const BLOOM_LUMINANCE_SMOOTHING = 0.9;
-const VIGNETTE_OFFSET = 0.3;
-const VIGNETTE_DARKNESS = 0.6;
 
 /** World-space position for board cell [z][y][x] */
 function worldPos(x: number, y: number, z: number): [number, number, number] {
@@ -58,25 +43,29 @@ function Piece({
   z,
   player,
   isWinning,
+  theme,
 }: {
   x: number;
   y: number;
   z: number;
   player: Player;
   isWinning: boolean;
+  theme: ThemeConfig;
 }) {
   const [wx, wy, wz] = worldPos(x, y, z);
-  const color = isWinning ? WIN_COLOR : PLAYER_COLORS[player];
-  const roughness = isWinning ? 0.1 : PLAYER_ROUGHNESS[player];
+  const mat = player === 1 ? theme.player1 : theme.player2;
+  const color = isWinning ? theme.winColor : mat.color;
+  const roughness = isWinning ? 0.1 : mat.roughness;
+  const emissiveIntensity = isWinning ? 0.5 : mat.baseEmissiveIntensity;
   return (
     <mesh position={[wx, wy, wz]} castShadow>
       <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
       <meshStandardMaterial
         color={color}
-        emissive={isWinning ? color : "#000000"}
-        emissiveIntensity={isWinning ? 0.5 : 0}
+        emissive={emissiveIntensity > 0 ? color : "#000000"}
+        emissiveIntensity={emissiveIntensity}
         roughness={roughness}
-        metalness={1.0}
+        metalness={mat.metalness}
       />
     </mesh>
   );
@@ -89,12 +78,14 @@ function FallingPiece({
   z,
   player,
   onDone,
+  theme,
 }: {
   x: number;
   y: number;
   z: number;
   player: Player;
   onDone: () => void;
+  theme: ThemeConfig;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const [wx, wyTarget, wz] = worldPos(x, y, z);
@@ -125,13 +116,16 @@ function FallingPiece({
     };
   }, [wyTarget]);
 
+  const mat = player === 1 ? theme.player1 : theme.player2;
   return (
     <mesh ref={meshRef} position={[wx, PREVIEW_Y, wz]} castShadow>
       <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
       <meshStandardMaterial
-        color={PLAYER_COLORS[player]}
-        roughness={PLAYER_ROUGHNESS[player]}
-        metalness={1.0}
+        color={mat.color}
+        emissive={mat.baseEmissiveIntensity > 0 ? mat.color : "#000000"}
+        emissiveIntensity={mat.baseEmissiveIntensity}
+        roughness={mat.roughness}
+        metalness={mat.metalness}
       />
     </mesh>
   );
@@ -143,17 +137,20 @@ function Column({
   y,
   currentPlayer,
   isHovered,
+  theme,
 }: {
   x: number;
   y: number;
   currentPlayer: Player;
   isHovered: boolean;
+  theme: ThemeConfig;
 }) {
   const wx = (x - 1.5) * CELL_SPACING;
   const wz = (y - 1.5) * CELL_SPACING;
   // Rod spans from just below layer 0 to just above layer 3
   const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
-  const color = PLAYER_COLORS[currentPlayer];
+  const mat = currentPlayer === 1 ? theme.player1 : theme.player2;
+  const color = mat.color;
 
   return (
     <group position={[wx, 0, wz]}>
@@ -161,7 +158,7 @@ function Column({
       <mesh>
         <cylinderGeometry args={[ROD_RADIUS, ROD_RADIUS, rodHeight, 16]} />
         <meshPhysicalMaterial
-          color={isHovered ? color : "#5c4033"}
+          color={isHovered ? color : theme.rodColor}
           emissive={isHovered ? color : "#000000"}
           emissiveIntensity={isHovered ? 0.2 : 0}
           roughness={0.35}
@@ -179,9 +176,9 @@ function Column({
           <meshStandardMaterial
             color={color}
             emissive={color}
-            emissiveIntensity={0.3}
-            roughness={PLAYER_ROUGHNESS[currentPlayer]}
-            metalness={1.0}
+            emissiveIntensity={Math.max(0.3, mat.baseEmissiveIntensity)}
+            roughness={mat.roughness}
+            metalness={mat.metalness}
             transparent
             opacity={0.7}
           />
@@ -294,24 +291,30 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
     [handleColumnClick]
   );
 
+  const { theme } = useTheme();
+  const { lighting, bloom, vignette } = theme;
+
   return (
     <>
-      {/* Environment map for metallic piece reflections (key to premium feel) */}
-      <Environment preset="studio" />
+      {/* Scene background color */}
+      <color attach="background" args={[theme.sceneBackground]} />
 
-      {/* Warm directional key light */}
-      <ambientLight intensity={0.3} />
+      {/* Environment map for metallic piece reflections */}
+      <Environment preset={theme.environmentPreset} />
+
+      {/* Dynamic lighting based on theme */}
+      <ambientLight intensity={lighting.ambientIntensity} />
       <directionalLight
         position={[8, 12, 8]}
-        intensity={1.0}
+        intensity={lighting.directionalIntensity}
         castShadow
         shadow-mapSize={[2048, 2048]}
-        color="#ffe8c8"
+        color={lighting.directionalColor}
       />
-      <pointLight position={[-8, 4, -6]} color="#fff5e0" intensity={0.6} />
-      <pointLight position={[6, -4, 6]} color="#ffd9a0" intensity={0.3} />
+      <pointLight position={[-8, 4, -6]} color={lighting.pointLight1Color} intensity={lighting.pointLight1Intensity} />
+      <pointLight position={[6, -4, 6]} color={lighting.pointLight2Color} intensity={lighting.pointLight2Intensity} />
 
-      {/* Base board — dark walnut */}
+      {/* Base board */}
       <mesh
         position={[
           0,
@@ -328,9 +331,9 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
           ]}
         />
         <meshStandardMaterial
-          color="#3d2b1f"
-          roughness={0.3}
-          metalness={0.05}
+          color={theme.boardColor}
+          roughness={theme.boardRoughness}
+          metalness={theme.boardMetalness}
         />
       </mesh>
 
@@ -342,7 +345,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
           0,
         ]}
         opacity={0.4}
-        blur={2}
+        blur={theme.id === "vivid" ? 0.5 : 2}
         scale={10}
       />
 
@@ -382,6 +385,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
               hoveredColumn?.x === x &&
               hoveredColumn?.y === y
             }
+            theme={theme}
           />
         ))
       )}
@@ -408,6 +412,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
                 z={z}
                 player={cell as Player}
                 isWinning={winSet.has(`${x},${y},${z}`)}
+                theme={theme}
               />
             );
           })
@@ -423,6 +428,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
           z={fallingPiece.z}
           player={fallingPiece.player}
           onDone={() => setFallingPiece(null)}
+          theme={theme}
         />
       )}
 
@@ -430,21 +436,21 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
       {Array.from({ length: BOARD_SIZE }, (_, z) => (
         <gridHelper
           key={`grid-${z}`}
-          args={[CELL_SPACING * 3, 3, "#6b4c35", "#4a3020"]}
+          args={[CELL_SPACING * 3, 3, theme.gridColor1, theme.gridColor2]}
           position={[0, (z - 1.5) * LAYER_SPACING, 0]}
         />
       ))}
 
       <OrbitControls enablePan={false} minDistance={8} maxDistance={30} />
 
-      {/* Post-processing: subtle bloom + vignette for premium look */}
+      {/* Post-processing: bloom + vignette driven by theme */}
       <EffectComposer>
         <Bloom
-          intensity={BLOOM_INTENSITY}
-          luminanceThreshold={BLOOM_LUMINANCE_THRESHOLD}
-          luminanceSmoothing={BLOOM_LUMINANCE_SMOOTHING}
+          intensity={bloom.intensity}
+          luminanceThreshold={bloom.luminanceThreshold}
+          luminanceSmoothing={bloom.luminanceSmoothing}
         />
-        <Vignette eskil={false} offset={VIGNETTE_OFFSET} darkness={VIGNETTE_DARKNESS} />
+        <Vignette eskil={false} offset={vignette.offset} darkness={vignette.darkness} />
       </EffectComposer>
     </>
   );
