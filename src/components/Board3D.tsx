@@ -219,19 +219,13 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
   const { camera, raycaster, mouse } = useThree();
 
   const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
-  const rodBottom = -(1.5 * LAYER_SPACING) - BALL_RADIUS;
-  const rodTop = (BOARD_SIZE - 1.5) * LAYER_SPACING + BALL_RADIUS;
-  // Each column "owns" a cell CELL_SPACING wide; half-width is the hover radius
-  const HOVER_RADIUS = CELL_SPACING / 2;
-  // Epsilon for detecting a near-vertical ray (XZ direction magnitude near zero)
-  const MIN_DENOM = 1e-6;
-  // Extra Y tolerance below/above rod ends so shallow-angle rays still register
-  const ROD_Y_BUFFER_BELOW = 1; // one unit below the rod base
-  const ROD_Y_BUFFER_ABOVE = 2; // two units above the rod top (preview piece)
 
-  // Per-frame custom hover: find the column whose vertical axis is nearest to the mouse ray.
-  // This replaces per-mesh hitbox cylinders, which caused outer columns to occlude inner ones
-  // when the camera was at a shallow (side) angle.
+  // Refs for the 16 invisible tile meshes (one per column, indexed gx * BOARD_SIZE + gy)
+  const tileRefs = useRef<(THREE.Mesh | null)[]>(new Array(BOARD_SIZE * BOARD_SIZE).fill(null));
+
+  // Per-frame hover: raycast against the invisible column tiles to find the targeted column.
+  // Tile-based raycasting gives accurate per-column detection from any camera angle,
+  // including shallow (side) views where ray-to-axis math produces ambiguous results.
   useFrame(() => {
     if (!isPlayingRef.current) {
       if (hoveredColumnRef.current !== null) {
@@ -243,49 +237,18 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
     }
 
     raycaster.setFromCamera(mouse, camera);
-    const ray = raycaster.ray;
 
-    let minDist = Infinity;
+    // Collect live tile mesh references
+    const tiles = tileRefs.current.filter((m): m is THREE.Mesh => m !== null);
+    const intersects = raycaster.intersectObjects(tiles, false);
+
     let bestCol: { x: number; y: number } | null = null;
 
-    for (let gx = 0; gx < BOARD_SIZE; gx++) {
-      for (let gy = 0; gy < BOARD_SIZE; gy++) {
-        const wx = (gx - 1.5) * CELL_SPACING;
-        const wz = (gy - 1.5) * CELL_SPACING;
-
-        // Find the closest approach between the ray and the vertical axis of this column.
-        // The vertical axis is the line (wx, t, wz) for all t.
-        // Project the ray onto the XZ plane: minimize distance in XZ.
-        const a = ray.origin.x - wx;
-        const b = ray.direction.x;
-        const c = ray.origin.z - wz;
-        const d = ray.direction.z;
-        const denom = b * b + d * d;
-
-        let closestX: number, closestZ: number;
-        if (denom < MIN_DENOM) {
-          // Ray is nearly vertical — closest XZ point is the ray origin projected down
-          closestX = ray.origin.x;
-          closestZ = ray.origin.z;
-        } else {
-          const s = -(a * b + c * d) / denom;
-          if (s < 0) continue; // intersection is behind the camera
-          // Only consider intersection within or just above/below rod height
-          const closestY = ray.origin.y + s * ray.direction.y;
-          if (closestY < rodBottom - ROD_Y_BUFFER_BELOW || closestY > rodTop + ROD_Y_BUFFER_ABOVE) continue;
-          closestX = ray.origin.x + s * b;
-          closestZ = ray.origin.z + s * d;
-        }
-
-        const dist = Math.sqrt(
-          (closestX - wx) * (closestX - wx) +
-          (closestZ - wz) * (closestZ - wz)
-        );
-
-        if (dist < HOVER_RADIUS && dist < minDist) {
-          minDist = dist;
-          bestCol = { x: gx, y: gy };
-        }
+    if (intersects.length > 0) {
+      const hitMesh = intersects[0].object as THREE.Mesh;
+      const idx = tileRefs.current.indexOf(hitMesh);
+      if (idx !== -1) {
+        bestCol = { x: Math.floor(idx / BOARD_SIZE), y: idx % BOARD_SIZE };
       }
     }
 
@@ -319,15 +282,17 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
     [currentPlayer, onMove]
   );
 
-  // Single overlay box captures click events for the whole board.
-  // On click we use the currently hovered column (computed by useFrame above).
-  const boardXZSize = CELL_SPACING * 3 + BOARD_PADDING;
-  const handleOverlayClick = useCallback(() => {
-    const col = hoveredColumnRef.current;
-    if (!col) return;
-    const dropZ = getDropZ(boardRef.current, col.x, col.y);
-    if (dropZ !== -1) handleColumnClick(col.x, col.y, dropZ);
-  }, [handleColumnClick]);
+  // Build a stable per-column click handler using the column's (gx, gy) coordinates.
+  // This is called from each invisible tile's onClick so clicks from any camera angle
+  // reliably target the correct column.
+  const handleTileClick = useCallback(
+    (gx: number, gy: number) => {
+      if (!isPlayingRef.current) return;
+      const dropZ = getDropZ(boardRef.current, gx, gy);
+      if (dropZ !== -1) handleColumnClick(gx, gy, dropZ);
+    },
+    [handleColumnClick]
+  );
 
   return (
     <>
@@ -381,14 +346,28 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
         scale={10}
       />
 
-      {/* Single transparent overlay box covering the full board volume.
-          Captures click events from any direction (top, sides, front, back).
-          Hover is handled by useFrame above via ray-to-axis math, so this
-          box does NOT need onPointerMove / onPointerEnter. */}
-      <mesh position={[0, 0, 0]} onClick={handleOverlayClick}>
-        <boxGeometry args={[boardXZSize, rodHeight, boardXZSize]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
+      {/* 16 invisible column tiles — one per (x, y) grid position.
+          Each tile is a full-height box that spans the entire column volume so it can be
+          hit by the raycaster from any camera angle (top-down AND side views).
+          Hover detection uses raycaster.intersectObjects against these tiles (see useFrame above).
+          Click events are handled directly per-tile, bypassing the old single overlay box. */}
+      {Array.from({ length: BOARD_SIZE }, (_, gx) =>
+        Array.from({ length: BOARD_SIZE }, (_, gy) => {
+          const wx = (gx - 1.5) * CELL_SPACING;
+          const wz = (gy - 1.5) * CELL_SPACING;
+          return (
+            <mesh
+              key={`tile-${gx}-${gy}`}
+              ref={(el) => { tileRefs.current[gx * BOARD_SIZE + gy] = el; }}
+              position={[wx, 0, wz]}
+              onClick={() => handleTileClick(gx, gy)}
+            >
+              <boxGeometry args={[CELL_SPACING, rodHeight, CELL_SPACING]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
+          );
+        })
+      )}
 
       {/* 16 visual columns — one per (x, y) grid position */}
       {Array.from({ length: BOARD_SIZE }, (_, x) =>
