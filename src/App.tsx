@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Board3D } from "./components/Board3D";
 import { BoardFlat } from "./components/BoardFlat";
 import { GameInfo } from "./components/GameInfo";
@@ -6,7 +6,7 @@ import { ThemeSelector } from "./components/ThemeSelector";
 import { useGame } from "./hooks/useGame";
 import { useTheme } from "./hooks/useTheme";
 import { ThemeProvider } from "./context/ThemeProvider";
-import type { Difficulty, GameMode } from "./game/types";
+import type { Difficulty, GameMode, Move } from "./game/types";
 
 function AppContent() {
   const [mode, setMode] = useState<GameMode>("pvc");
@@ -15,6 +15,18 @@ function AppContent() {
   const { theme } = useTheme();
 
   const { state, makeMove, reset, undo, canUndo } = useGame({ mode, difficulty });
+
+  const isAiTurn =
+    state.status === "playing" &&
+    ((mode === "pvc" && state.currentPlayer === 2) || mode === "cvc");
+
+  const handleHumanMove = useCallback(
+    (move: Move) => {
+      if (isAiTurn) return;
+      makeMove(move);
+    },
+    [isAiTurn, makeMove]
+  );
 
   function handleModeChange(newMode: GameMode) {
     setMode(newMode);
@@ -141,9 +153,9 @@ function AppContent() {
         }}
       >
         {view === "3d" ? (
-          <Board3D gameState={state} onMove={makeMove} />
+          <Board3D gameState={state} onMove={handleHumanMove} />
         ) : (
-          <BoardFlat gameState={state} onMove={makeMove} />
+          <BoardFlat gameState={state} onMove={handleHumanMove} />
         )}
       </div>
 
