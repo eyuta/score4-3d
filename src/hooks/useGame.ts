@@ -102,7 +102,7 @@ export function useGame({ mode, difficulty }: UseGameOptions) {
       if (best) {
         dispatch({ type: "MOVE", move: best });
       }
-    }, 300);
+    }, 700);
 
     return () => clearTimeout(timer);
   }, [state.board, state.currentPlayer, state.status, mode, difficulty]);
