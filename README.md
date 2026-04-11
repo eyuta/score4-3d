@@ -30,6 +30,12 @@ npm test          # run unit tests
 npm run lint      # lint
 ```
 
+## Deployment
+
+This project is configured for deployment on [Vercel](https://vercel.com/).
+
+To deploy, connect your repository to Vercel. The `vercel.json` configuration specifies the build command (`npm run build`), the output directory (`dist`), and a rewrite rule so that the SPA handles all routes correctly.
+
 ## Architecture
 
 ```
