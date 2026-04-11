@@ -64,3 +64,25 @@ export function getValidMoves(board: Board): Move[] {
 export function isBoardFull(board: Board): boolean {
   return (board.p1 | board.p2) === ALL_BITS;
 }
+
+/** Return the lowest empty z for column (x, y), or -1 if the column is full */
+export function getDropZ(board: Board, x: number, y: number): number {
+  for (let z = 0; z < BOARD_SIZE; z++) {
+    if (isEmpty(board, x, y, z)) return z;
+  }
+  return -1;
+}
+
+/** Return one valid move per non-full column (gravity rules: pieces fall to lowest z) */
+export function getGravityMoves(board: Board): Move[] {
+  const moves: Move[] = [];
+  for (let y = 0; y < BOARD_SIZE; y++) {
+    for (let x = 0; x < BOARD_SIZE; x++) {
+      const z = getDropZ(board, x, y);
+      if (z !== -1) {
+        moves.push({ x, y, z });
+      }
+    }
+  }
+  return moves;
+}

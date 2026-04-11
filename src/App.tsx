@@ -129,7 +129,7 @@ export default function App() {
 
       {view === "3d" && (
         <p className="relative z-10 text-slate-600 text-xs tracking-wide">
-          Drag to rotate · Scroll to zoom · Click a cell to place your piece
+          Drag to rotate · Scroll to zoom · Hover a column to preview · Click a column to drop your piece
         </p>
       )}
     </div>
