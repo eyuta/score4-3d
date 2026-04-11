@@ -159,6 +159,8 @@ function Column({
   // Rod spans from just below layer 0 to just above layer 3
   const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
   const color = PLAYER_COLORS[currentPlayer];
+  // Base pad sits just above the board top (rod bottom = -rodHeight/2)
+  const basePadY = -rodHeight / 2 + 0.03;
 
   return (
     <group position={[wx, 0, wz]}>
@@ -177,6 +179,20 @@ function Column({
           opacity={isHovered ? 0.95 : 0.8}
         />
       </mesh>
+      {/* Column area base pad — glowing footprint showing which column is targeted */}
+      {isHovered && (
+        <mesh position={[0, basePadY, 0]}>
+          <boxGeometry args={[CELL_SPACING * 0.92, 0.04, CELL_SPACING * 0.92]} />
+          <meshStandardMaterial
+            color={color}
+            emissive={color}
+            emissiveIntensity={0.6}
+            transparent
+            opacity={0.45}
+            depthWrite={false}
+          />
+        </mesh>
+      )}
       {/* Preview piece floating above the column on hover, hidden while a ball is falling */}
       {isHovered && !isAnimating && (
         <mesh position={[0, PREVIEW_Y, 0]}>
