@@ -259,7 +259,43 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
     }
   }, [board]);
 
-  const { camera, raycaster, mouse } = useThree();
+  const { camera, raycaster, mouse, gl } = useThree();
+
+  // Track pointer drag to prevent a column click from firing after an OrbitControls drag.
+  const isDraggingRef = useRef(false);
+  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+  const DRAG_THRESHOLD = 5; // pixels
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const onPointerDown = (e: PointerEvent) => {
+      pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
+      // Reset at the start of each press. We intentionally do NOT reset in onPointerUp
+      // because the click event fires after pointerup — resetting there would clear the
+      // flag before handleBoardClick can read it.
+      isDraggingRef.current = false;
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (pointerDownPosRef.current) {
+        const dx = e.clientX - pointerDownPosRef.current.x;
+        const dy = e.clientY - pointerDownPosRef.current.y;
+        if (Math.sqrt(dx * dx + dy * dy) > DRAG_THRESHOLD) {
+          isDraggingRef.current = true;
+        }
+      }
+    };
+    const onPointerUp = () => {
+      pointerDownPosRef.current = null;
+    };
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    return () => {
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", onPointerUp);
+    };
+  }, [gl]);
 
   const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
 
@@ -348,6 +384,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
   // distance, so reading hoveredColumnRef here is always consistent with what the player sees.
   const handleBoardClick = useCallback(() => {
     if (!isPlayingRef.current) return;
+    if (isDraggingRef.current) return;
     const col = hoveredColumnRef.current;
     if (!col) return;
     const dropZ = getDropZ(boardRef.current, col.x, col.y);
