@@ -6,6 +6,7 @@ const THEME_ICONS: Record<ThemeId, string> = {
   classic: "♟",
   cyber: "⚡",
   vivid: "🎨",
+  planet: "🪐",
 };
 
 export function ThemeSelector() {
@@ -48,24 +49,32 @@ export function ThemeSelector() {
                         ? "rgba(212,175,55,0.25)"
                         : id === "cyber"
                         ? "rgba(0,245,255,0.2)"
+                        : id === "planet"
+                        ? "rgba(26,107,191,0.25)"
                         : "rgba(255,51,51,0.18)",
                     color:
                       id === "classic"
                         ? "#d4af37"
                         : id === "cyber"
                         ? "#00f5ff"
+                        : id === "planet"
+                        ? "#5599ff"
                         : "#ff3333",
                     boxShadow:
                       id === "classic"
                         ? "0 0 10px rgba(212,175,55,0.35), inset 0 1px 0 rgba(212,175,55,0.2)"
                         : id === "cyber"
                         ? "0 0 12px rgba(0,245,255,0.4), inset 0 1px 0 rgba(0,245,255,0.15)"
+                        : id === "planet"
+                        ? "0 0 12px rgba(26,107,191,0.45), inset 0 1px 0 rgba(68,136,255,0.15)"
                         : "0 0 10px rgba(255,51,51,0.3), inset 0 1px 0 rgba(255,51,51,0.1)",
                     border: `1px solid ${
                       id === "classic"
                         ? "rgba(212,175,55,0.4)"
                         : id === "cyber"
                         ? "rgba(0,245,255,0.4)"
+                        : id === "planet"
+                        ? "rgba(68,136,255,0.45)"
                         : "rgba(255,51,51,0.35)"
                     }`,
                   }
