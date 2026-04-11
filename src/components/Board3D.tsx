@@ -36,6 +36,66 @@ const BOARD_Y_OFFSET = 0.15; // gap between rods bottom and board top
 const EARTH_TEXTURE_URL = `${import.meta.env.BASE_URL}textures/planets/earth_atmos_2048.jpg`;
 const MARS_TEXTURE_URL = `${import.meta.env.BASE_URL}textures/planets/mars_1k_color.jpg`;
 
+/**
+ * Generates a procedural mahogany/walnut wood grain texture using the Canvas 2D API.
+ * The grain runs along the X axis (left-to-right when the board is viewed from above).
+ * Returns a THREE.CanvasTexture ready to be used as a `map` on a material.
+ */
+function createWoodTexture(): THREE.CanvasTexture {
+  const W = 512, H = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+  const img = ctx.createImageData(W, H);
+  const d = img.data;
+
+  /** Fast deterministic hash noise in [0, 1] */
+  const hash = (x: number, y: number): number => {
+    const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+    return n - Math.floor(n);
+  };
+
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      const u = px / W; // maps to board X (left-right when viewed from top)
+      const v = py / H; // maps to board Z (front-back)
+
+      // Per-row warp gives each "fiber column" a slightly different drift
+      const fiberWarp = (hash(Math.floor(v * 22), 0) - 0.5) * 0.09;
+      // Fine micro-noise adds texture detail
+      const microNoise = (hash(u * 88, v * 7) - 0.5) * 0.06;
+
+      // Main annular rings — grain running along X (U direction)
+      const rings = Math.sin((u + fiberWarp + microNoise) * Math.PI * 20);
+      const ringVal = (rings + 1) * 0.5;
+
+      // Broad swirl noise for organic figure
+      const swirl = hash(u * 9 + v * 4, v * 6 - u * 3) * 0.18;
+
+      const t = Math.max(0, Math.min(1, ringVal * 0.7 + swirl + 0.08));
+
+      // Rich mahogany/walnut palette: dark reddish-brown → warm caramel
+      const r = Math.round(88 + t * 100); // 88 → 188
+      const g = Math.round(40 + t * 58);  // 40 → 98
+      const b = Math.round(12 + t * 22);  // 12 → 34
+
+      const i = (py * W + px) * 4;
+      d[i]     = r;
+      d[i + 1] = g;
+      d[i + 2] = b;
+      d[i + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.anisotropy = 16; // reduce blurring at glancing angles
+  return tex;
+}
+
 /** World-space position for board cell [z][y][x] */
 function worldPos(x: number, y: number, z: number): [number, number, number] {
   return [
@@ -984,6 +1044,13 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
   const { theme } = useTheme();
   const { lighting, bloom, vignette, ssao } = theme;
 
+  /** Procedural wood grain texture — only created for the classic theme */
+  const woodTexture = useMemo(() => {
+    if (theme.id !== "classic") return null;
+    return createWoodTexture();
+  }, [theme.id]);
+  useEffect(() => () => { woodTexture?.dispose(); }, [woodTexture]);
+
   return (
     <>
       {/* Apply per-theme renderer settings (tone mapping exposure etc.) */}
@@ -1038,7 +1105,8 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
           ]}
         />
         <meshPhysicalMaterial
-          color={theme.boardMaterial.color}
+          map={woodTexture ?? undefined}
+          color={woodTexture ? "#ffffff" : theme.boardMaterial.color}
           emissive={theme.boardMaterial.emissive ?? "#000000"}
           emissiveIntensity={theme.boardMaterial.emissiveIntensity ?? 0}
           roughness={theme.boardMaterial.roughness}
@@ -1261,8 +1329,9 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
 
       <OrbitControls ref={orbitControlsRef} enablePan={false} minDistance={8} maxDistance={30} />
 
-      {/* Post-processing: bloom + vignette driven by theme; SSAO for toy-depth themes */}
-      <EffectComposer enableNormalPass={ssao.enabled}>
+      {/* Post-processing: bloom + vignette driven by theme; SSAO for toy-depth themes.
+          multisampling re-enables MSAA inside the offscreen post-process pass, fixing jagged edges. */}
+      <EffectComposer multisampling={4} enableNormalPass={ssao.enabled}>
         <Bloom
           intensity={bloom.intensity}
           luminanceThreshold={bloom.luminanceThreshold}

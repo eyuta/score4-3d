@@ -120,13 +120,14 @@ const classic: ThemeConfig = {
   player2: { color: "#c0c0c0", roughness: 0.15, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
   /** Gold player wins → warm amber glow; Silver player wins → whitish glow */
   winColor: ["#fbbf24", "#e8e8ff"],
+  /** White tint so the procedural wood grain texture shows its natural mahogany/walnut tones */
   boardMaterial: {
-    color: "#3d2b1f",
-    roughness: 0.25,
-    metalness: 0.1,
+    color: "#ffffff",
+    roughness: 0.45,
+    metalness: 0.0,
     transmission: 0,
-    clearcoat: 0.6,
-    clearcoatRoughness: 0.2,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.1,
     opacity: 1.0,
   },
   /** Dark antique brass rod — clearly darker than gold/silver pieces so pieces stand out */
