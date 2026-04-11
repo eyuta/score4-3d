@@ -559,7 +559,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
       <color attach="background" args={[theme.sceneBackground]} />
 
       {/* Environment map for metallic piece reflections */}
-      <Environment preset={theme.environmentPreset} />
+      <Environment preset={theme.environmentPreset} environmentIntensity={theme.environmentIntensity ?? 1} />
 
       {/* Dynamic lighting based on theme */}
       <ambientLight intensity={lighting.ambientIntensity} />
@@ -750,7 +750,12 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
 export function Board3D({ gameState, onMove }: Board3DProps) {
   return (
     <div style={{ width: "100%", height: "580px" }}>
-      <Canvas camera={{ position: [7, 7, 10], fov: 45 }} shadows>
+      <Canvas
+        camera={{ position: [7, 7, 10], fov: 45 }}
+        shadows
+        dpr={[1, 2]}
+        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
+      >
         <Board3DScene gameState={gameState} onMove={onMove} />
       </Canvas>
     </div>

@@ -87,6 +87,8 @@ export interface ThemeConfig {
     | "warehouse"
     | "apartment"
     | "park";
+  /** @react-three/drei Environment intensity multiplier (default 1) */
+  environmentIntensity?: number;
   /** Three.js scene background color */
   sceneBackground: string;
   /** App-level CSS background (gradient or color) */
@@ -102,10 +104,10 @@ export interface ThemeConfig {
 const classic: ThemeConfig = {
   id: "classic",
   name: "Classic",
-  /** Gold — roughness raised from 0.1 to 0.35 to reduce mirror reflections and show sphere shape clearly */
-  player1: { color: "#d4af37", roughness: 0.35, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
-  /** Silver — roughness raised from 0.15 to 0.35; matching iridescence for matte luxury look */
-  player2: { color: "#c0c0c0", roughness: 0.35, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
+  /** Gold — roughness 0.25 for subtle diffuse reflection without mirror-like white-out */
+  player1: { color: "#d4af37", roughness: 0.25, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
+  /** Silver — roughness 0.25 to match gold; avoids blown highlights while keeping metallic sheen */
+  player2: { color: "#c0c0c0", roughness: 0.25, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
   winColor: "#fbbf24",
   boardMaterial: {
     color: "#3d2b1f",
@@ -129,8 +131,10 @@ const classic: ThemeConfig = {
   gridColor1: "#6b4c35",
   gridColor2: "#4a3020",
   environmentPreset: "studio",
-  sceneBackground: "#020617",
-  appBackground: "linear-gradient(135deg, #020617 0%, #040d20 50%, #020617 100%)",
+  /** Moderate environment intensity — provides even fill light without washing out ACES tone mapping */
+  environmentIntensity: 0.8,
+  sceneBackground: "#1a1a1a",
+  appBackground: "linear-gradient(135deg, #1a1a1a 0%, #222222 50%, #1a1a1a 100%)",
   appTextColor: "#e2e8f0",
   bloom: { intensity: 0.2, luminanceThreshold: 0.6, luminanceSmoothing: 0.9 },
   vignette: { offset: 0.3, darkness: 0.6 },
@@ -138,7 +142,8 @@ const classic: ThemeConfig = {
   ssao: { enabled: true, radius: 0.12, intensity: 25, bias: 0.03 },
   lighting: {
     ambientIntensity: 0.3,
-    directionalIntensity: 1.0,
+    /** Reduced from 1.0 to 0.6 to prevent highlight white-out under ACES tone mapping */
+    directionalIntensity: 0.6,
     directionalColor: "#ffe8c8",
     pointLight1Color: "#fff5e0",
     pointLight1Intensity: 0.6,
