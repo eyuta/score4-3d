@@ -17,7 +17,13 @@ interface UseGameOptions {
 
 type Action =
   | { type: "MOVE"; move: Move }
-  | { type: "RESET" };
+  | { type: "RESET" }
+  | { type: "UNDO" };
+
+interface InternalState {
+  current: GameState;
+  history: GameState[];
+}
 
 function getInitialState(): GameState {
   return {
@@ -28,44 +34,68 @@ function getInitialState(): GameState {
   };
 }
 
-function reducer(state: GameState, action: Action): GameState {
+function getInitialInternalState(): InternalState {
+  return { current: getInitialState(), history: [] };
+}
+
+function reducer(state: InternalState, action: Action): InternalState {
   if (action.type === "RESET") {
-    return getInitialState();
+    return getInitialInternalState();
+  }
+
+  if (action.type === "UNDO") {
+    const { history } = state;
+    if (history.length === 0) return state;
+    const stepsBack = Math.min(2, history.length);
+    return {
+      current: history[history.length - stepsBack],
+      history: history.slice(0, history.length - stepsBack),
+    };
   }
 
   if (action.type === "MOVE") {
-    if (state.status !== "playing") return state;
+    const { current } = state;
+    if (current.status !== "playing") return state;
 
     const { move } = action;
-    if (!isEmpty(state.board, move.x, move.y, move.z)) return state;
+    if (!isEmpty(current.board, move.x, move.y, move.z)) return state;
 
-    const newBoard = applyMove(state.board, move, state.currentPlayer);
-    const winLine = checkWin(newBoard, state.currentPlayer);
+    const newBoard = applyMove(current.board, move, current.currentPlayer);
+    const winLine = checkWin(newBoard, current.currentPlayer);
 
     if (winLine) {
       return {
-        board: newBoard,
-        currentPlayer: state.currentPlayer,
-        status: state.currentPlayer === 1 ? "player1_wins" : "player2_wins",
-        winningLine: winLine,
+        current: {
+          board: newBoard,
+          currentPlayer: current.currentPlayer,
+          status: current.currentPlayer === 1 ? "player1_wins" : "player2_wins",
+          winningLine: winLine,
+        },
+        history: [...state.history, current],
       };
     }
 
     if (isBoardFull(newBoard)) {
       return {
-        board: newBoard,
-        currentPlayer: state.currentPlayer,
-        status: "draw",
-        winningLine: null,
+        current: {
+          board: newBoard,
+          currentPlayer: current.currentPlayer,
+          status: "draw",
+          winningLine: null,
+        },
+        history: [...state.history, current],
       };
     }
 
-    const next: Player = state.currentPlayer === 1 ? 2 : 1;
+    const next: Player = current.currentPlayer === 1 ? 2 : 1;
     return {
-      board: newBoard,
-      currentPlayer: next,
-      status: "playing",
-      winningLine: null,
+      current: {
+        board: newBoard,
+        currentPlayer: next,
+        status: "playing",
+        winningLine: null,
+      },
+      history: [...state.history, current],
     };
   }
 
@@ -73,7 +103,14 @@ function reducer(state: GameState, action: Action): GameState {
 }
 
 export function useGame({ mode, difficulty }: UseGameOptions) {
-  const [state, dispatch] = useReducer(reducer, undefined, getInitialState);
+  const [internalState, dispatch] = useReducer(
+    reducer,
+    undefined,
+    getInitialInternalState
+  );
+
+  const state = internalState.current;
+  const canUndo = internalState.history.length > 0;
 
   const makeMove = useCallback(
     (move: Move) => {
@@ -84,6 +121,10 @@ export function useGame({ mode, difficulty }: UseGameOptions) {
 
   const reset = useCallback(() => {
     dispatch({ type: "RESET" });
+  }, []);
+
+  const undo = useCallback(() => {
+    dispatch({ type: "UNDO" });
   }, []);
 
   // Trigger AI move when it's the computer's turn
@@ -107,5 +148,5 @@ export function useGame({ mode, difficulty }: UseGameOptions) {
     return () => clearTimeout(timer);
   }, [state.board, state.currentPlayer, state.status, mode, difficulty]);
 
-  return { state, makeMove, reset };
+  return { state, makeMove, reset, undo, canUndo };
 }

@@ -14,7 +14,7 @@ function AppContent() {
   const [view, setView] = useState<"3d" | "flat">("3d");
   const { theme } = useTheme();
 
-  const { state, makeMove, reset } = useGame({ mode, difficulty });
+  const { state, makeMove, reset, undo, canUndo } = useGame({ mode, difficulty });
 
   function handleModeChange(newMode: GameMode) {
     setMode(newMode);
@@ -89,6 +89,8 @@ function AppContent() {
           onDifficultyChange={handleDifficultyChange}
           onModeChange={handleModeChange}
           onReset={reset}
+          onUndo={undo}
+          canUndo={canUndo}
         />
       </div>
 
