@@ -1,4 +1,4 @@
-export type ThemeId = "classic" | "cyber" | "vivid";
+export type ThemeId = "classic" | "cyber" | "vivid" | "planet";
 
 export interface PieceMaterial {
   color: string;
@@ -229,6 +229,55 @@ const vivid: ThemeConfig = {
   },
 };
 
-export const THEMES: Record<ThemeId, ThemeConfig> = { classic, cyber, vivid };
+const planet: ThemeConfig = {
+  id: "planet",
+  name: "Planet",
+  /** Earth — blue ocean with green-tinged continents, slight glow */
+  player1: { color: "#1a6bbf", roughness: 0.35, metalness: 0.05, baseEmissiveIntensity: 0.15 },
+  /** Mars — rusty orange-red, matte dusty surface */
+  player2: { color: "#c1440e", roughness: 0.75, metalness: 0.0, baseEmissiveIntensity: 0.05 },
+  winColor: "#f9d71c",
+  /** Dark metallic space-station frame */
+  boardMaterial: {
+    color: "#1a1f2e",
+    roughness: 0.4,
+    metalness: 0.8,
+    transmission: 0,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.2,
+    opacity: 1.0,
+  },
+  /** Brushed titanium rods — semi-transparent so planets inside are visible */
+  rodMaterial: {
+    color: "#8899bb",
+    roughness: 0.2,
+    metalness: 0.9,
+    transmission: 0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.1,
+    opacity: 0.7,
+  },
+  gridColor1: "#2a3a5c",
+  gridColor2: "#1a2440",
+  environmentPreset: "night",
+  sceneBackground: "#020818",
+  appBackground:
+    "linear-gradient(135deg, #010510 0%, #040d28 40%, #080422 70%, #010510 100%)",
+  appTextColor: "#c8d8f0",
+  bloom: { intensity: 0.8, luminanceThreshold: 0.3, luminanceSmoothing: 0.9 },
+  vignette: { offset: 0.35, darkness: 0.8 },
+  ssao: { enabled: false, radius: 0.1, intensity: 30, bias: 0.5 },
+  lighting: {
+    ambientIntensity: 0.08,
+    directionalIntensity: 0.9,
+    directionalColor: "#fffbe8",
+    pointLight1Color: "#4488ff",
+    pointLight1Intensity: 0.5,
+    pointLight2Color: "#ff6622",
+    pointLight2Intensity: 0.3,
+  },
+};
 
-export const THEME_IDS: ThemeId[] = ["classic", "cyber", "vivid"];
+export const THEMES: Record<ThemeId, ThemeConfig> = { classic, cyber, vivid, planet };
+
+export const THEME_IDS: ThemeId[] = ["classic", "cyber", "vivid", "planet"];
