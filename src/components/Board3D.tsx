@@ -145,6 +145,9 @@ function Column({
   currentPlayer,
   onColumnClick,
   isPlaying,
+  isHovered,
+  onHoverEnter,
+  onHoverLeave,
 }: {
   x: number;
   y: number;
@@ -152,9 +155,10 @@ function Column({
   currentPlayer: Player;
   onColumnClick: (x: number, y: number, z: number) => void;
   isPlaying: boolean;
+  isHovered: boolean;
+  onHoverEnter: (x: number, y: number) => void;
+  onHoverLeave: () => void;
 }) {
-  const [hovered, setHovered] = useState(false);
-
   const dropZ = getDropZ(board, x, y);
   const canDrop = isPlaying && dropZ !== -1;
 
@@ -163,17 +167,18 @@ function Column({
   // Rod spans from just below layer 0 to just above layer 3
   const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
   const color = PLAYER_COLORS[currentPlayer];
+  const hovered = isHovered && canDrop;
 
   const handlePointerEnter = useCallback(() => {
     if (!canDrop) return;
-    setHovered(true);
+    onHoverEnter(x, y);
     document.body.style.cursor = "pointer";
-  }, [canDrop]);
+  }, [canDrop, onHoverEnter, x, y]);
 
   const handlePointerLeave = useCallback(() => {
-    setHovered(false);
+    onHoverLeave();
     document.body.style.cursor = "auto";
-  }, []);
+  }, [onHoverLeave]);
 
   const handleClick = useCallback(() => {
     if (canDrop) onColumnClick(x, y, dropZ);
@@ -241,6 +246,16 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
 
   const [fallingPiece, setFallingPiece] =
     useState<FallingPieceState | null>(null);
+
+  const [hoveredColumn, setHoveredColumn] = useState<{ x: number; y: number } | null>(null);
+
+  const handleHoverEnter = useCallback((x: number, y: number) => {
+    setHoveredColumn({ x, y });
+  }, []);
+
+  const handleHoverLeave = useCallback(() => {
+    setHoveredColumn(null);
+  }, []);
 
   const winSet = new Set(
     (winningLine ?? []).map(([wx, wy, wz]) => `${wx},${wy},${wz}`)
@@ -317,6 +332,9 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
             currentPlayer={currentPlayer}
             onColumnClick={handleColumnClick}
             isPlaying={isPlaying}
+            isHovered={hoveredColumn?.x === x && hoveredColumn?.y === y}
+            onHoverEnter={handleHoverEnter}
+            onHoverLeave={handleHoverLeave}
           />
         ))
       )}
