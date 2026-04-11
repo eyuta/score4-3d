@@ -216,7 +216,43 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
   useEffect(() => { boardRef.current = board; }, [board]);
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
 
-  const { camera, raycaster, mouse } = useThree();
+  const { camera, raycaster, mouse, gl } = useThree();
+
+  // Track pointer drag to prevent a column click from firing after an OrbitControls drag.
+  const isDraggingRef = useRef(false);
+  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+  const DRAG_THRESHOLD = 5; // pixels
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const onPointerDown = (e: PointerEvent) => {
+      pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
+      // Reset at the start of each press. We intentionally do NOT reset in onPointerUp
+      // because the click event fires after pointerup — resetting there would clear the
+      // flag before handleTileClick can read it.
+      isDraggingRef.current = false;
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (pointerDownPosRef.current) {
+        const dx = e.clientX - pointerDownPosRef.current.x;
+        const dy = e.clientY - pointerDownPosRef.current.y;
+        if (Math.sqrt(dx * dx + dy * dy) > DRAG_THRESHOLD) {
+          isDraggingRef.current = true;
+        }
+      }
+    };
+    const onPointerUp = () => {
+      pointerDownPosRef.current = null;
+    };
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    return () => {
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", onPointerUp);
+    };
+  }, [gl]);
 
   const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
 
@@ -288,6 +324,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
   const handleTileClick = useCallback(
     (gx: number, gy: number) => {
       if (!isPlayingRef.current) return;
+      if (isDraggingRef.current) return;
       const dropZ = getDropZ(boardRef.current, gx, gy);
       if (dropZ !== -1) handleColumnClick(gx, gy, dropZ);
     },
