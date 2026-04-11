@@ -4,13 +4,23 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(() => {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const buildDate =
+    `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ` +
+    `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+  return {
   base: '/score4-3d/',
   plugins: [react(), tailwindcss()],
-  // @ts-expect-error – vitest adds the `test` key via its own types
+  define: {
+    __BUILD_DATE__: JSON.stringify(buildDate),
+  },
   test: {
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
   },
+  };
 })

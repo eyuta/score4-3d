@@ -4,6 +4,7 @@ import { BoardFlat } from "./components/BoardFlat";
 import { GameInfo } from "./components/GameInfo";
 import { ThemeSelector } from "./components/ThemeSelector";
 import { SoundControls } from "./components/SoundControls";
+import { BuildBadge } from "./components/BuildBadge";
 import { useGame } from "./hooks/useGame";
 import { useTheme } from "./hooks/useTheme";
 import { ThemeProvider } from "./context/ThemeProvider";
@@ -195,6 +196,9 @@ function AppContent() {
 
       {/* Sound controls — fixed bottom-right, always visible */}
       <SoundControls />
+
+      {/* Build date badge — fixed bottom-right above sound controls */}
+      <BuildBadge />
     </div>
   );
 }
