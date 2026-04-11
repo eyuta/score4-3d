@@ -21,7 +21,7 @@ interface Board3DProps {
 const CELL_SPACING = 1.8;
 const LAYER_SPACING = 1.6;
 const BALL_RADIUS = 0.55;
-const ROD_RADIUS = 0.10;
+const ROD_RADIUS = 0.15;
 
 // y position of each layer's center: (z - 1.5) * LAYER_SPACING
 // Preview ball sits just above the rod tip (rod top + 1 ball diameter + small gap)
