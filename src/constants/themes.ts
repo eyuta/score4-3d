@@ -1,4 +1,4 @@
-export type ThemeId = "classic" | "cyber" | "vivid" | "planet";
+export type ThemeId = "classic" | "cyber" | "planet";
 
 export interface PieceMaterial {
   color: string;
@@ -6,6 +6,10 @@ export interface PieceMaterial {
   metalness: number;
   /** Base emissive glow intensity for normal pieces (not winning) */
   baseEmissiveIntensity: number;
+  /** Thin-film iridescence strength for a subtle Fresnel-like edge highlight (0 = off, 1 = max) */
+  iridescence?: number;
+  /** Index of refraction for the iridescent thin film (default 1.5) */
+  iridescenceIOR?: number;
 }
 
 /** Material for board base and rods — supports glass via transmission */
@@ -18,6 +22,10 @@ export interface SurfaceMaterial {
   clearcoat: number;
   clearcoatRoughness: number;
   opacity: number;
+  /** Physical thickness of the glass volume (world units) — used by MeshPhysicalMaterial for IOR-based refraction */
+  thickness?: number;
+  /** Index of refraction (default 1.5 = standard glass; higher = more refractive/diamond-like) */
+  ior?: number;
   /** Optional emissive color for glowing effects (e.g. neon tubes in cyber mode) */
   emissive?: string;
   /** Emissive glow intensity — works with bloom post-processing */
@@ -96,8 +104,10 @@ export interface ThemeConfig {
 const classic: ThemeConfig = {
   id: "classic",
   name: "Classic",
-  player1: { color: "#d4af37", roughness: 0.1, metalness: 1.0, baseEmissiveIntensity: 0 },
-  player2: { color: "#c0c0c0", roughness: 0.15, metalness: 1.0, baseEmissiveIntensity: 0 },
+  /** Gold — roughness raised from 0.1 to 0.35 to reduce mirror reflections and show sphere shape clearly */
+  player1: { color: "#d4af37", roughness: 0.35, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
+  /** Silver — roughness raised from 0.15 to 0.35; matching iridescence for matte luxury look */
+  player2: { color: "#c0c0c0", roughness: 0.35, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
   winColor: "#fbbf24",
   boardMaterial: {
     color: "#3d2b1f",
@@ -108,15 +118,15 @@ const classic: ThemeConfig = {
     clearcoatRoughness: 0.3,
     opacity: 1.0,
   },
-  /** Varnished wood rod — clearcoat gives a lacquered shine; opacity < 1 lets you see pieces inside */
+  /** Dark antique brass rod — clearly darker than gold/silver pieces so pieces stand out */
   rodMaterial: {
-    color: "#5c4033",
-    roughness: 0.35,
-    metalness: 0,
+    color: "#6B4713",
+    roughness: 0.5,
+    metalness: 0.7,
     transmission: 0,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.1,
-    opacity: 0.8,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.2,
+    opacity: 1.0,
   },
   gridColor1: "#6b4c35",
   gridColor2: "#4a3020",
@@ -126,7 +136,8 @@ const classic: ThemeConfig = {
   appTextColor: "#e2e8f0",
   bloom: { intensity: 0.2, luminanceThreshold: 0.6, luminanceSmoothing: 0.9 },
   vignette: { offset: 0.3, darkness: 0.6 },
-  ssao: { enabled: false, radius: 0.1, intensity: 30, bias: 0.5 },
+  /** SSAO enabled to add depth shadows at piece joints and rod bases for clear positional reading */
+  ssao: { enabled: true, radius: 0.12, intensity: 25, bias: 0.03 },
   lighting: {
     ambientIntensity: 0.3,
     directionalIntensity: 1.0,
@@ -146,29 +157,33 @@ const cyber: ThemeConfig = {
   /** Fluorescent pink — same treatment */
   player2: { color: "#ff2d9b", roughness: 0.0, metalness: 0.1, baseEmissiveIntensity: 3.0 },
   winColor: "#f0ff00",
-  /** Transparent glass board with subtle neon glow so it stands out against the black background */
+  /** Transparent glass board — fully refractive with a subtle cyan emissive glow so it catches neon bloom */
   boardMaterial: {
     color: "#80e8ff",
-    roughness: 0.05,
+    roughness: 0.0,
     metalness: 0,
-    transmission: 0.5,
+    transmission: 1.0,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    clearcoatRoughness: 0.0,
     opacity: 1.0,
+    thickness: 0.3,
+    ior: 1.5,
     emissive: "#0077bb",
-    emissiveIntensity: 0.8,
+    emissiveIntensity: 0.6,
   },
-  /** Semi-transparent glass rods with neon cyan emissive glow — visible against the black background */
+  /** Fully transparent glass rods with intense cyan emissive — bloom makes them glow like neon tubes */
   rodMaterial: {
     color: "#40d8ff",
     roughness: 0.0,
     metalness: 0,
-    transmission: 0.5,
+    transmission: 1.0,
     clearcoat: 1.0,
     clearcoatRoughness: 0.0,
     opacity: 1.0,
+    thickness: 0.2,
+    ior: 1.5,
     emissive: "#00e5ff",
-    emissiveIntensity: 2.0,
+    emissiveIntensity: 2.5,
   },
   gridColor1: "#00ffff",
   gridColor2: "#ff00aa",
@@ -190,54 +205,6 @@ const cyber: ThemeConfig = {
   },
 };
 
-const vivid: ThemeConfig = {
-  id: "vivid",
-  name: "Vivid",
-  /** Bright red matte plastic — toy-like */
-  player1: { color: "#ff3333", roughness: 0.9, metalness: 0.0, baseEmissiveIntensity: 0 },
-  /** Bright yellow matte plastic — toy-like */
-  player2: { color: "#ffdd00", roughness: 0.9, metalness: 0.0, baseEmissiveIntensity: 0 },
-  winColor: "#ff6600",
-  /** Matte white painted wood — toy/LEGO aesthetic */
-  boardMaterial: {
-    color: "#ffffff",
-    roughness: 1.0,
-    metalness: 0.0,
-    transmission: 0,
-    clearcoat: 0,
-    clearcoatRoughness: 0.5,
-    opacity: 1.0,
-  },
-  /** Matte white painted wood rods */
-  rodMaterial: {
-    color: "#f0f0f0",
-    roughness: 1.0,
-    metalness: 0.0,
-    transmission: 0,
-    clearcoat: 0,
-    clearcoatRoughness: 0.5,
-    opacity: 1.0,
-  },
-  gridColor1: "#dddddd",
-  gridColor2: "#cccccc",
-  environmentPreset: "studio",
-  sceneBackground: "#ffffff",
-  appBackground: "linear-gradient(135deg, #ffffff 0%, #f8f8f8 50%, #ffffff 100%)",
-  appTextColor: "#1a1a2e",
-  bloom: { intensity: 0.0, luminanceThreshold: 0.9, luminanceSmoothing: 0.9 },
-  vignette: { offset: 0.0, darkness: 0.0 },
-  /** SSAO enhances toy-like depth at piece joints */
-  ssao: { enabled: true, radius: 0.08, intensity: 40, bias: 0.03 },
-  lighting: {
-    ambientIntensity: 1.8,
-    directionalIntensity: 2.8,
-    directionalColor: "#ffffff",
-    pointLight1Color: "#ffffff",
-    pointLight1Intensity: 0.0,
-    pointLight2Color: "#ffffff",
-    pointLight2Intensity: 0.0,
-  },
-};
 
 const planet: ThemeConfig = {
   id: "planet",
@@ -289,6 +256,6 @@ const planet: ThemeConfig = {
   },
 };
 
-export const THEMES: Record<ThemeId, ThemeConfig> = { classic, cyber, vivid, planet };
+export const THEMES: Record<ThemeId, ThemeConfig> = { classic, cyber, planet };
 
-export const THEME_IDS: ThemeId[] = ["classic", "cyber", "vivid", "planet"];
+export const THEME_IDS: ThemeId[] = ["classic", "cyber", "planet"];

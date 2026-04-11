@@ -26,7 +26,7 @@ function AppContent() {
     reset();
   }
 
-  const isDark = theme.id !== "vivid";
+  const isDark = true;
 
   return (
     <div
@@ -172,6 +172,7 @@ function AppContent() {
           style={{ color: isDark ? "#334155" : "#a8a29e" }}
         >
           Drag to rotate · Scroll to zoom · Hover a column to preview · Click a column to drop your piece
+          · On touch: 1-finger drag to snap &amp; drop · 2-finger swipe/pinch to rotate &amp; zoom
         </p>
       )}
     </div>

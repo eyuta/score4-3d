@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
+import type React from "react";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { EffectComposer, Bloom, Vignette, SSAO } from "@react-three/postprocessing";
 import gsap from "gsap";
@@ -68,12 +69,14 @@ function Piece({
   return (
     <mesh position={[wx, wy, wz]} castShadow>
       <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
-      <meshStandardMaterial
+      <meshPhysicalMaterial
         color={color}
         emissive={emissiveIntensity > 0 ? color : "#000000"}
         emissiveIntensity={emissiveIntensity}
         roughness={roughness}
         metalness={mat.metalness}
+        iridescence={mat.iridescence ?? 0}
+        iridescenceIOR={mat.iridescenceIOR ?? 1.5}
       />
     </mesh>
   );
@@ -96,7 +99,7 @@ function PulsePiece({
   theme: ThemeConfig;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
-  const matRef = useRef<THREE.MeshStandardMaterial>(null);
+  const matRef = useRef<THREE.MeshPhysicalMaterial>(null);
   const [wx, wy, wz] = worldPos(x, y, z);
   const mat = player === 1 ? theme.player1 : theme.player2;
   const color = isWinning ? theme.winColor : mat.color;
@@ -113,13 +116,15 @@ function PulsePiece({
   return (
     <mesh ref={meshRef} position={[wx, wy, wz]} castShadow>
       <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
-      <meshStandardMaterial
+      <meshPhysicalMaterial
         ref={matRef}
         color={color}
         emissive={color}
         emissiveIntensity={0.3}
         roughness={isWinning ? 0.1 : mat.roughness}
         metalness={mat.metalness}
+        iridescence={mat.iridescence ?? 0}
+        iridescenceIOR={mat.iridescenceIOR ?? 1.5}
       />
     </mesh>
   );
@@ -154,8 +159,8 @@ function FallingPiece({
     const obj = { y: PREVIEW_Y };
     const tween = gsap.to(obj, {
       y: wyTarget,
-      duration: 1.2,
-      ease: z === 0 ? "power2.out" : "elastic.out(1, 0.5)",
+      duration: 0.7,
+      ease: z === 0 ? "power2.out" : "elastic.out(1, 0.75)",
       onUpdate: () => {
         if (meshRef.current) {
           meshRef.current.position.y = obj.y;
@@ -174,12 +179,14 @@ function FallingPiece({
   return (
     <mesh ref={meshRef} position={[wx, PREVIEW_Y, wz]} castShadow>
       <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
-      <meshStandardMaterial
+      <meshPhysicalMaterial
         color={mat.color}
         emissive={mat.baseEmissiveIntensity > 0 ? mat.color : "#000000"}
         emissiveIntensity={mat.baseEmissiveIntensity}
         roughness={mat.roughness}
         metalness={mat.metalness}
+        iridescence={mat.iridescence ?? 0}
+        iridescenceIOR={mat.iridescenceIOR ?? 1.5}
       />
     </mesh>
   );
@@ -372,6 +379,8 @@ function Column({
           clearcoat={theme.rodMaterial.clearcoat}
           clearcoatRoughness={theme.rodMaterial.clearcoatRoughness}
           transmission={theme.rodMaterial.transmission}
+          thickness={theme.rodMaterial.thickness ?? 0}
+          ior={theme.rodMaterial.ior ?? 1.5}
           transparent={theme.rodMaterial.transmission > 0 || theme.rodMaterial.opacity < 1}
           opacity={isHovered ? Math.min(theme.rodMaterial.opacity + 0.15, 1) : theme.rodMaterial.opacity}
         />
@@ -498,6 +507,9 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
 
   const { camera, raycaster, mouse, gl } = useThree();
 
+  // Ref to OrbitControls instance — used to disable camera during single-finger touch.
+  const orbitControlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null);
+
   // Track pointer drag to prevent a column click from firing after an OrbitControls drag.
   const isDraggingRef = useRef(false);
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -616,6 +628,70 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
     [currentPlayer, onMove]
   );
 
+  // Keep a stable ref to handleColumnClick so the touch effect below doesn't
+  // need to re-register listeners every time currentPlayer changes.
+  const handleColumnClickRef = useRef(handleColumnClick);
+  useEffect(() => { handleColumnClickRef.current = handleColumnClick; }, [handleColumnClick]);
+
+  // Touch controls for iPad / mobile:
+  //  • 1-finger drag  → snap-preview then drop on release (magnet UX)
+  //  • 2-finger swipe → camera orbit   (OrbitControls handles this)
+  //  • pinch          → camera zoom    (OrbitControls handles this)
+  //
+  // Strategy: listen in the *capture* phase so our handler runs before OrbitControls'
+  // bubble-phase listeners. Setting enabled=false there prevents OrbitControls from
+  // calling preventDefault on the touch event, which in turn lets the browser
+  // synthesise the pointer events that R3F uses to keep `mouse` up-to-date.
+  useEffect(() => {
+    const canvas = gl.domElement;
+    let touchActive = false; // single-touch gesture is in progress
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 1) {
+        // Single finger: take over from OrbitControls for piece placement.
+        if (orbitControlsRef.current) orbitControlsRef.current.enabled = false;
+        touchActive = true;
+      } else {
+        // Two or more fingers: hand control back to OrbitControls for camera.
+        touchActive = false;
+        if (orbitControlsRef.current) orbitControlsRef.current.enabled = true;
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!touchActive) return;
+      if (e.touches.length > 0) {
+        // Finger count increased from 1 to 2+ — switch to camera mode.
+        touchActive = false;
+        if (orbitControlsRef.current) orbitControlsRef.current.enabled = true;
+        return;
+      }
+      // All fingers lifted — re-enable camera for next gesture.
+      touchActive = false;
+      if (orbitControlsRef.current) orbitControlsRef.current.enabled = true;
+
+      // Drop the piece only when the finger was dragged (not a simple tap).
+      // Simple taps generate a synthetic click event which handleBoardClick handles.
+      if (isDraggingRef.current && isPlayingRef.current) {
+        const col = hoveredColumnRef.current;
+        if (col) {
+          const dropZ = getDropZ(boardRef.current, col.x, col.y);
+          if (dropZ !== -1) handleColumnClickRef.current(col.x, col.y, dropZ);
+        }
+      }
+    };
+
+    // Capture phase ensures we run before OrbitControls' bubble-phase handlers.
+    canvas.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
+    canvas.addEventListener("touchend",   onTouchEnd,   { passive: true });
+    canvas.addEventListener("touchcancel", onTouchEnd,  { passive: true });
+    return () => {
+      canvas.removeEventListener("touchstart", onTouchStart, { capture: true });
+      canvas.removeEventListener("touchend",   onTouchEnd);
+      canvas.removeEventListener("touchcancel", onTouchEnd);
+    };
+  }, [gl]);
+
   // Build a stable click handler that forwards the click to the currently hovered column.
   // Hover detection (useFrame above) already identifies the nearest column via ray-to-axis
   // distance, so reading hoveredColumnRef here is always consistent with what the player sees.
@@ -676,6 +752,8 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
           roughness={theme.boardMaterial.roughness}
           metalness={theme.boardMaterial.metalness}
           transmission={theme.boardMaterial.transmission}
+          thickness={theme.boardMaterial.thickness ?? 0}
+          ior={theme.boardMaterial.ior ?? 1.5}
           clearcoat={theme.boardMaterial.clearcoat}
           clearcoatRoughness={theme.boardMaterial.clearcoatRoughness}
           transparent={theme.boardMaterial.transmission > 0 || theme.boardMaterial.opacity < 1}
@@ -835,7 +913,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
         />
       ))}
 
-      <OrbitControls enablePan={false} minDistance={8} maxDistance={30} />
+      <OrbitControls ref={orbitControlsRef} enablePan={false} minDistance={8} maxDistance={30} />
 
       {/* Post-processing: bloom + vignette driven by theme; SSAO for toy-depth themes */}
       <EffectComposer enableNormalPass={ssao.enabled}>
