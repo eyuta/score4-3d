@@ -1,0 +1,119 @@
+import { BOARD_SIZE } from "./board";
+import type { Board, CellState, Player } from "./types";
+
+type Coord = [number, number, number]; // [x, y, z]
+type Line = Coord[];
+
+/**
+ * Precompute all 76 winning lines in a 4x4x4 board.
+ *
+ * Categories:
+ *   - 16 lines along X axis  (fixed y, z; x varies)
+ *   - 16 lines along Y axis  (fixed x, z; y varies)
+ *   - 16 lines along Z axis  (fixed x, y; z varies)
+ *   -  8 lines along XY diag (fixed z; x+y or x-y diagonal)
+ *   -  8 lines along XZ diag (fixed y; x+z or x-z diagonal)
+ *   -  8 lines along YZ diag (fixed x; y+z or y-z diagonal)
+ *   -  4 lines along XYZ space diagonals
+ *   Total: 76
+ */
+function buildWinningLines(): Line[] {
+  const N = BOARD_SIZE;
+  const lines: Line[] = [];
+
+  // Along X axis: for each (y, z), x=0..3
+  for (let z = 0; z < N; z++) {
+    for (let y = 0; y < N; y++) {
+      lines.push([[0, y, z], [1, y, z], [2, y, z], [3, y, z]]);
+    }
+  }
+
+  // Along Y axis: for each (x, z), y=0..3
+  for (let z = 0; z < N; z++) {
+    for (let x = 0; x < N; x++) {
+      lines.push([[x, 0, z], [x, 1, z], [x, 2, z], [x, 3, z]]);
+    }
+  }
+
+  // Along Z axis: for each (x, y), z=0..3
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      lines.push([[x, y, 0], [x, y, 1], [x, y, 2], [x, y, 3]]);
+    }
+  }
+
+  // XY diagonals (fixed z)
+  for (let z = 0; z < N; z++) {
+    // x+ y+ diagonal
+    lines.push([[0, 0, z], [1, 1, z], [2, 2, z], [3, 3, z]]);
+    // x+ y- diagonal
+    lines.push([[0, 3, z], [1, 2, z], [2, 1, z], [3, 0, z]]);
+  }
+
+  // XZ diagonals (fixed y)
+  for (let y = 0; y < N; y++) {
+    // x+ z+ diagonal
+    lines.push([[0, y, 0], [1, y, 1], [2, y, 2], [3, y, 3]]);
+    // x+ z- diagonal
+    lines.push([[0, y, 3], [1, y, 2], [2, y, 1], [3, y, 0]]);
+  }
+
+  // YZ diagonals (fixed x)
+  for (let x = 0; x < N; x++) {
+    // y+ z+ diagonal
+    lines.push([[x, 0, 0], [x, 1, 1], [x, 2, 2], [x, 3, 3]]);
+    // y+ z- diagonal
+    lines.push([[x, 0, 3], [x, 1, 2], [x, 2, 1], [x, 3, 0]]);
+  }
+
+  // 4 main space diagonals
+  lines.push([[0, 0, 0], [1, 1, 1], [2, 2, 2], [3, 3, 3]]);
+  lines.push([[3, 0, 0], [2, 1, 1], [1, 2, 2], [0, 3, 3]]);
+  lines.push([[0, 3, 0], [1, 2, 1], [2, 1, 2], [3, 0, 3]]);
+  lines.push([[3, 3, 0], [2, 2, 1], [1, 1, 2], [0, 0, 3]]);
+
+  return lines;
+}
+
+export const WINNING_LINES: Line[] = buildWinningLines();
+
+/**
+ * Check if a player has won.
+ * Returns the winning line coordinates, or null if no win.
+ */
+export function checkWin(
+  board: Board,
+  player: Player
+): Coord[] | null {
+  for (const line of WINNING_LINES) {
+    if (line.every(([x, y, z]) => board[z][y][x] === player)) {
+      return line;
+    }
+  }
+  return null;
+}
+
+/**
+ * Count how many lines contain exactly `count` pieces of `player` and 0 of the other.
+ * Used as a heuristic in the AI evaluation function.
+ */
+export function countThreats(
+  board: Board,
+  player: Player,
+  count: number
+): number {
+  let threats = 0;
+  for (const line of WINNING_LINES) {
+    let playerCount = 0;
+    let emptyCount = 0;
+    for (const [x, y, z] of line) {
+      const cell = board[z][y][x] as CellState;
+      if (cell === player) playerCount++;
+      else if (cell === 0) emptyCount++;
+    }
+    if (playerCount === count && emptyCount === BOARD_SIZE - count) {
+      threats++;
+    }
+  }
+  return threats;
+}
