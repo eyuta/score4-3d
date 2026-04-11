@@ -10,6 +10,8 @@ interface GameInfoProps {
   onReset: () => void;
   onUndo: () => void;
   canUndo: boolean;
+  assistMode: boolean;
+  onAssistModeChange: (v: boolean) => void;
 }
 
 const STATUS_TEXT: Record<GameStatus, (p: Player, mode: GameMode) => string> = {
@@ -32,6 +34,8 @@ export function GameInfo({
   onReset,
   onUndo,
   canUndo,
+  assistMode,
+  onAssistModeChange,
 }: GameInfoProps) {
   const statusText = STATUS_TEXT[status](currentPlayer, mode);
   const isOver = status !== "playing";
@@ -102,6 +106,19 @@ export function GameInfo({
             ↩ Undo
           </button>
         )}
+
+        {/* Assist mode toggle */}
+        <button
+          onClick={() => onAssistModeChange(!assistMode)}
+          title="Assist mode: highlights reach lines (3-in-a-row) and shows where to win or block"
+          className={`rounded-lg px-4 py-1.5 text-sm font-mono font-bold border transition-all cursor-pointer ${
+            assistMode
+              ? "bg-amber-950 border-amber-500 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.35)]"
+              : "bg-slate-900 text-slate-400 border-slate-700 hover:border-slate-500 hover:text-slate-300"
+          }`}
+        >
+          💡 Assist{assistMode ? " ON" : " OFF"}
+        </button>
       </div>
     </div>
   );

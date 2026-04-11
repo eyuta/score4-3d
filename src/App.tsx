@@ -12,6 +12,7 @@ function AppContent() {
   const [mode, setMode] = useState<GameMode>("pvc");
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
   const [view, setView] = useState<"3d" | "flat">("3d");
+  const [assistMode, setAssistMode] = useState(false);
   const { theme } = useTheme();
 
   const { state, makeMove, reset, undo, canUndo } = useGame({ mode, difficulty });
@@ -91,6 +92,8 @@ function AppContent() {
           onReset={reset}
           onUndo={undo}
           canUndo={canUndo}
+          assistMode={assistMode}
+          onAssistModeChange={setAssistMode}
         />
       </div>
 
@@ -141,9 +144,9 @@ function AppContent() {
         }}
       >
         {view === "3d" ? (
-          <Board3D gameState={state} onMove={makeMove} />
+          <Board3D gameState={state} onMove={makeMove} assistMode={assistMode} />
         ) : (
-          <BoardFlat gameState={state} onMove={makeMove} />
+          <BoardFlat gameState={state} onMove={makeMove} assistMode={assistMode} />
         )}
       </div>
 
