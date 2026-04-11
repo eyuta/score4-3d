@@ -5,7 +5,6 @@ import type { ThemeId } from "../constants/themes";
 const THEME_ICONS: Record<ThemeId, string> = {
   classic: "♟",
   cyber: "⚡",
-  vivid: "🎨",
   planet: "🪐",
 };
 
