@@ -179,7 +179,10 @@ function AppContent() {
           <span style={{ color: isDark ? "#94a3b8" : "#57534e" }}>Player 2</span>
         </span>
         <span>
-          <span style={{ color: theme.winColor }} className="font-bold">●</span>{" "}
+          <span style={{ color: theme.winColor[0] }} className="font-bold">●</span>
+          {theme.winColor[1] !== theme.winColor[0] && (
+            <span style={{ color: theme.winColor[1] }} className="font-bold">●</span>
+          )}{" "}
           <span style={{ color: isDark ? "#94a3b8" : "#57534e" }}>Winning</span>
         </span>
       </div>
