@@ -1,9 +1,12 @@
+import { useMemo } from "react";
 import { getCellState } from "../game/board";
+import { getAssistInfo } from "../game/winChecker";
 import type { CellState, GameState, Move, Player } from "../game/types";
 
 interface BoardFlatProps {
   gameState: GameState;
   onMove: (move: Move) => void;
+  assistMode?: boolean;
 }
 
 const PLAYER_COLORS: Record<Player, string> = {
@@ -17,6 +20,10 @@ function Cell2D({
   y,
   z,
   isWinning,
+  isReach,
+  isThreat,
+  isWinGuide,
+  isBlockGuide,
   canClick,
   currentPlayer,
   onMove,
@@ -26,6 +33,10 @@ function Cell2D({
   y: number;
   z: number;
   isWinning: boolean;
+  isReach: boolean;
+  isThreat: boolean;
+  isWinGuide: boolean;
+  isBlockGuide: boolean;
   canClick: boolean;
   currentPlayer: Player;
   onMove: (move: Move) => void;
@@ -35,10 +46,33 @@ function Cell2D({
   let bg = "#0f172a";
   let border = "#1e3a5f";
   let shadow = "";
+  let extraClass = "";
+  let cssVars: React.CSSProperties = {};
+
   if (isWinning) {
     bg = "#fbbf24";
     border = "#f59e0b";
     shadow = "0 0 12px #fbbf24, 0 0 24px #f59e0b66";
+  } else if (isWinGuide) {
+    bg = "#78350f88";
+    border = "#fbbf24";
+    extraClass = "assist-guide";
+    cssVars = { "--guide-color": "#fbbf2466" } as React.CSSProperties;
+  } else if (isBlockGuide) {
+    bg = "#7f1d1d88";
+    border = "#f97316";
+    extraClass = "assist-guide";
+    cssVars = { "--guide-color": "#f9731666" } as React.CSSProperties;
+  } else if (isReach) {
+    bg = PLAYER_COLORS[value as Player];
+    border = bg;
+    extraClass = "assist-reach";
+    cssVars = { "--reach-color": bg + "99" } as React.CSSProperties;
+  } else if (isThreat) {
+    bg = PLAYER_COLORS[value as Player];
+    border = bg;
+    extraClass = "assist-reach";
+    cssVars = { "--reach-color": bg + "99" } as React.CSSProperties;
   } else if (!isEmpty) {
     bg = PLAYER_COLORS[value as Player];
     border = bg;
@@ -51,6 +85,7 @@ function Cell2D({
       onClick={() => {
         if (canClick && isEmpty) onMove({ x, y, z });
       }}
+      className={extraClass}
       style={{
         width: 44,
         height: 44,
@@ -63,6 +98,7 @@ function Cell2D({
         justifyContent: "center",
         transition: "background 0.15s, border 0.15s, box-shadow 0.15s",
         boxShadow: shadow || undefined,
+        ...cssVars,
       }}
       onMouseEnter={(e) => {
         if (canClick && isEmpty) {
@@ -75,21 +111,43 @@ function Cell2D({
       onMouseLeave={(e) => {
         if (canClick && isEmpty) {
           const el = e.currentTarget as HTMLDivElement;
-          el.style.background = "#0f172a";
-          el.style.border = "2px solid #1e3a5f";
-          el.style.boxShadow = "";
+          if (isWinGuide) {
+            el.style.background = "#78350f88";
+            el.style.border = "2px solid #fbbf24";
+            el.style.boxShadow = "";
+          } else if (isBlockGuide) {
+            el.style.background = "#7f1d1d88";
+            el.style.border = "2px solid #f97316";
+            el.style.boxShadow = "";
+          } else {
+            el.style.background = "#0f172a";
+            el.style.border = "2px solid #1e3a5f";
+            el.style.boxShadow = "";
+          }
         }
       }}
     />
   );
 }
 
-export function BoardFlat({ gameState, onMove }: BoardFlatProps) {
+export function BoardFlat({ gameState, onMove, assistMode }: BoardFlatProps) {
   const { board, currentPlayer, status, winningLine } = gameState;
   const isPlaying = status === "playing";
 
   const winSet = new Set(
     (winningLine ?? []).map(([wx, wy, wz]) => `${wx},${wy},${wz}`)
+  );
+
+  const assistInfo = useMemo(() => {
+    if (!assistMode || !isPlaying) return null;
+    return getAssistInfo(board, currentPlayer);
+  }, [assistMode, board, currentPlayer, isPlaying]);
+
+  const winGuideSet = new Set(
+    (assistInfo?.winMoves ?? []).map(([x, y, z]) => `${x},${y},${z}`)
+  );
+  const blockGuideSet = new Set(
+    (assistInfo?.blockMoves ?? []).map(([x, y, z]) => `${x},${y},${z}`)
   );
 
   return (
@@ -110,6 +168,7 @@ export function BoardFlat({ gameState, onMove }: BoardFlatProps) {
             {Array.from({ length: 4 }, (_, y) =>
               Array.from({ length: 4 }, (_, x) => {
                 const cell = getCellState(board, x, y, z);
+                const key = `${x},${y},${z}`;
                 return (
                   <Cell2D
                     key={`${x}-${y}`}
@@ -117,7 +176,11 @@ export function BoardFlat({ gameState, onMove }: BoardFlatProps) {
                     x={x}
                     y={y}
                     z={z}
-                    isWinning={winSet.has(`${x},${y},${z}`)}
+                    isWinning={winSet.has(key)}
+                    isReach={!!(assistInfo?.reachCells.has(key))}
+                    isThreat={!!(assistInfo?.threatCells.has(key))}
+                    isWinGuide={winGuideSet.has(key)}
+                    isBlockGuide={blockGuideSet.has(key)}
                     canClick={isPlaying}
                     currentPlayer={currentPlayer}
                     onMove={onMove}

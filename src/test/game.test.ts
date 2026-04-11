@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createBoard, applyMove, getValidMoves, isBoardFull, getCellState } from "../game/board";
-import { checkWin, WINNING_LINES, countThreats } from "../game/winChecker";
+import { checkWin, WINNING_LINES, countThreats, getAssistInfo } from "../game/winChecker";
 
 describe("createBoard", () => {
   it("creates an empty bitboard with p1=0n and p2=0n", () => {
@@ -162,5 +162,73 @@ describe("countThreats", () => {
     }
     const threats = countThreats(board, 1, 3);
     expect(threats).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("getAssistInfo", () => {
+  it("returns empty sets on an empty board", () => {
+    const board = createBoard();
+    const info = getAssistInfo(board, 1);
+    expect(info.reachCells.size).toBe(0);
+    expect(info.winMoves).toHaveLength(0);
+    expect(info.threatCells.size).toBe(0);
+    expect(info.blockMoves).toHaveLength(0);
+  });
+
+  it("identifies current player reach cells when 3-in-a-row exists", () => {
+    // Player 1 places 3 pieces along z=0, y=0, x=0..2 (bottom of column, all playable)
+    let board = createBoard();
+    board = applyMove(board, { x: 0, y: 0, z: 0 }, 1);
+    board = applyMove(board, { x: 1, y: 0, z: 0 }, 1);
+    board = applyMove(board, { x: 2, y: 0, z: 0 }, 1);
+    // Player 2's turn — but we query from player 1's perspective to check reach
+    const info = getAssistInfo(board, 1);
+    expect(info.reachCells.has("0,0,0")).toBe(true);
+    expect(info.reachCells.has("1,0,0")).toBe(true);
+    expect(info.reachCells.has("2,0,0")).toBe(true);
+    // The winning move should be at x=3, y=0, z=0 (immediately playable)
+    expect(info.winMoves.some(([x, y, z]) => x === 3 && y === 0 && z === 0)).toBe(true);
+  });
+
+  it("identifies opponent threat cells and block moves", () => {
+    // Player 2 places 3 pieces along z=0, y=0, x=0..2
+    let board = createBoard();
+    board = applyMove(board, { x: 0, y: 0, z: 0 }, 2);
+    board = applyMove(board, { x: 1, y: 0, z: 0 }, 2);
+    board = applyMove(board, { x: 2, y: 0, z: 0 }, 2);
+    // From player 1's perspective: opponent (player 2) has a reach
+    const info = getAssistInfo(board, 1);
+    expect(info.threatCells.has("0,0,0")).toBe(true);
+    expect(info.threatCells.has("1,0,0")).toBe(true);
+    expect(info.threatCells.has("2,0,0")).toBe(true);
+    // Block position: x=3, y=0, z=0
+    expect(info.blockMoves.some(([x, y, z]) => x === 3 && y === 0 && z === 0)).toBe(true);
+  });
+
+  it("does not include non-playable win positions (gravity constraint)", () => {
+    // Player 1 has 3 pieces at z=1 level, but z=0 is not filled — not immediately playable
+    let board = createBoard();
+    board = applyMove(board, { x: 0, y: 0, z: 1 }, 1);
+    board = applyMove(board, { x: 1, y: 0, z: 1 }, 1);
+    board = applyMove(board, { x: 2, y: 0, z: 1 }, 1);
+    // x=3,y=0,z=1 is the empty cell but z=0 for that column is empty, so not playable
+    const info = getAssistInfo(board, 1);
+    expect(info.winMoves.some(([x, y, z]) => x === 3 && y === 0 && z === 1)).toBe(false);
+  });
+
+  it("does not mix win and block moves for distinct lines", () => {
+    // Player 1 has 3-in-a-row AND player 2 has 3-in-a-row (different lines)
+    let board = createBoard();
+    // Player 1: y=1 row
+    board = applyMove(board, { x: 0, y: 1, z: 0 }, 1);
+    board = applyMove(board, { x: 1, y: 1, z: 0 }, 1);
+    board = applyMove(board, { x: 2, y: 1, z: 0 }, 1);
+    // Player 2: y=2 row
+    board = applyMove(board, { x: 0, y: 2, z: 0 }, 2);
+    board = applyMove(board, { x: 1, y: 2, z: 0 }, 2);
+    board = applyMove(board, { x: 2, y: 2, z: 0 }, 2);
+    const info = getAssistInfo(board, 1);
+    expect(info.winMoves.some(([x, y, z]) => x === 3 && y === 1 && z === 0)).toBe(true);
+    expect(info.blockMoves.some(([x, y, z]) => x === 3 && y === 2 && z === 0)).toBe(true);
   });
 });

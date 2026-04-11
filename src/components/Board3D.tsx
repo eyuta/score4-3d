@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
 import type React from "react";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
@@ -7,12 +7,15 @@ import gsap from "gsap";
 import * as THREE from "three";
 import type { GameState, Move, Player } from "../game/types";
 import { BOARD_SIZE, getCellState, getDropZ } from "../game/board";
+import { getAssistInfo } from "../game/winChecker";
 import { useTheme } from "../hooks/useTheme";
+import { useSound } from "../hooks/useSound";
 import type { ThemeConfig } from "../constants/themes";
 
 interface Board3DProps {
   gameState: GameState;
   onMove: (move: Move) => void;
+  assistMode?: boolean;
 }
 
 const CELL_SPACING = 1.8;
@@ -28,11 +31,9 @@ const BOARD_THICKNESS = 0.3;
 const BOARD_PADDING = 1.2;
 const BOARD_Y_OFFSET = 0.15; // gap between rods bottom and board top
 
-/** Planet theme texture URLs (public domain, via GitHub CDN) */
-const EARTH_TEXTURE_URL =
-  "https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg";
-const MARS_TEXTURE_URL =
-  "https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/mars_1k_color.jpg";
+/** Planet theme texture paths (served from public/textures/planets/) */
+const EARTH_TEXTURE_URL = "/textures/planets/earth_atmos_2048.jpg";
+const MARS_TEXTURE_URL = "/textures/planets/mars_1k_color.jpg";
 
 /** World-space position for board cell [z][y][x] */
 function worldPos(x: number, y: number, z: number): [number, number, number] {
@@ -130,6 +131,125 @@ function PulsePiece({
   );
 }
 
+// ---------------------------------------------------------------------------
+// Camera shake — briefly offsets camera position on landing impact
+// ---------------------------------------------------------------------------
+
+interface CameraShakeProps {
+  trigger: number; // increment to fire a shake
+}
+
+function CameraShake({ trigger }: CameraShakeProps) {
+  const { camera } = useThree();
+  const originRef = useRef<THREE.Vector3 | null>(null);
+  const tweenRef = useRef<gsap.core.Tween | null>(null);
+
+  useEffect(() => {
+    if (trigger === 0) return;
+    tweenRef.current?.kill();
+
+    // Capture current camera position as the baseline
+    if (!originRef.current) originRef.current = camera.position.clone();
+    const origin = originRef.current.clone();
+    const obj = { t: 0 };
+    tweenRef.current = gsap.to(obj, {
+      t: 1,
+      duration: 0.45,
+      ease: "power2.out",
+      onUpdate: () => {
+        const decay = Math.exp(-obj.t * 10);
+        const freq = 40;
+        camera.position.x = origin.x + Math.sin(obj.t * freq) * 0.06 * decay;
+        camera.position.y = origin.y + Math.cos(obj.t * freq * 1.3) * 0.04 * decay;
+      },
+      onComplete: () => {
+        camera.position.copy(origin);
+      },
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trigger]);
+
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Landing sparks — burst of small quads shooting outward from the impact point
+// ---------------------------------------------------------------------------
+
+interface SparksProps {
+  position: [number, number, number];
+  color: string;
+  id: number; // increment to remount and replay
+}
+
+const SPARK_COUNT = 16;
+
+function Sparks({ position, color, id }: SparksProps) {
+  type SparkData = {
+    ref: React.RefObject<THREE.Mesh | null>;
+    dir: THREE.Vector3;
+  };
+
+  const sparks = useRef<SparkData[]>(
+    Array.from({ length: SPARK_COUNT }, () => ({
+      ref: { current: null } as React.RefObject<THREE.Mesh | null>,
+      dir: new THREE.Vector3(
+        Math.random() * 2 - 1,
+        Math.random() * 0.8 + 0.4,
+        Math.random() * 2 - 1
+      ).normalize(),
+    }))
+  );
+
+  useEffect(() => {
+    // Reset all spark meshes to origin, then animate outward
+    sparks.current.forEach(({ ref, dir }) => {
+      if (!ref.current) return;
+      ref.current.position.set(...position);
+      ref.current.visible = true;
+      const speed = 0.8 + Math.random() * 1.2;
+      const obj = { t: 0 };
+      gsap.to(obj, {
+        t: 1,
+        duration: 0.5 + Math.random() * 0.3,
+        ease: "power2.out",
+        onUpdate: () => {
+          if (!ref.current) return;
+          ref.current.position.set(
+            position[0] + dir.x * speed * obj.t,
+            position[1] + dir.y * speed * obj.t - 4.9 * obj.t * obj.t * 0.1,
+            position[2] + dir.z * speed * obj.t
+          );
+          (ref.current.material as THREE.MeshStandardMaterial).opacity =
+            1 - obj.t;
+        },
+        onComplete: () => {
+          if (ref.current) ref.current.visible = false;
+        },
+      });
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  return (
+    <>
+      {sparks.current.map((spark, i) => (
+        <mesh key={i} ref={spark.ref as React.RefObject<THREE.Mesh>} visible={false}>
+          <boxGeometry args={[0.06, 0.06, 0.06]} />
+          <meshStandardMaterial
+            color={color}
+            emissive={color}
+            emissiveIntensity={1.5}
+            transparent
+            opacity={1}
+            depthWrite={false}
+          />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
 /** Piece that animates falling from PREVIEW_Y down to its target position with a bounce */
 function FallingPiece({
   x,
@@ -137,6 +257,7 @@ function FallingPiece({
   z,
   player,
   onDone,
+  onLand,
   theme,
 }: {
   x: number;
@@ -144,15 +265,21 @@ function FallingPiece({
   z: number;
   player: Player;
   onDone: () => void;
+  onLand?: () => void;
   theme: ThemeConfig;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const [wx, wyTarget, wz] = worldPos(x, y, z);
   const onDoneRef = useRef(onDone);
+  const onLandRef = useRef(onLand);
 
   useEffect(() => {
     onDoneRef.current = onDone;
   }, [onDone]);
+
+  useEffect(() => {
+    onLandRef.current = onLand;
+  }, [onLand]);
 
   useEffect(() => {
     if (!meshRef.current) return;
@@ -167,6 +294,7 @@ function FallingPiece({
         }
       },
       onComplete: () => {
+        onLandRef.current?.();
         onDoneRef.current();
       },
     });
@@ -340,6 +468,29 @@ function PlanetFallingPiece({
   );
 }
 
+
+/** Planet theme — preview piece floating above the hovered column */
+function PlanetPreviewBall({ player, theme }: { player: Player; theme: ThemeConfig }) {
+  const texUrl = player === 1 ? EARTH_TEXTURE_URL : MARS_TEXTURE_URL;
+  const texture = useLoader(THREE.TextureLoader, texUrl);
+  const mat = player === 1 ? theme.player1 : theme.player2;
+  return (
+    <mesh position={[0, PREVIEW_Y, 0]}>
+      <sphereGeometry args={[BALL_RADIUS, 64, 64]} />
+      <meshStandardMaterial
+        map={texture}
+        color="#ffffff"
+        emissive={mat.color}
+        emissiveIntensity={Math.max(0.3, mat.baseEmissiveIntensity)}
+        roughness={mat.roughness}
+        metalness={mat.metalness}
+        transparent
+        opacity={0.7}
+      />
+    </mesh>
+  );
+}
+
 /** Interactive column: visual rod + hover highlight driven by scene-level ray detection */
 function Column({
   x,
@@ -401,18 +552,22 @@ function Column({
       )}
       {/* Preview piece floating above the column on hover, hidden while a ball is falling */}
       {isHovered && !isAnimating && (
-        <mesh position={[0, PREVIEW_Y, 0]}>
-          <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
-          <meshStandardMaterial
-            color={color}
-            emissive={color}
-            emissiveIntensity={Math.max(0.3, mat.baseEmissiveIntensity)}
-            roughness={mat.roughness}
-            metalness={mat.metalness}
-            transparent
-            opacity={0.7}
-          />
-        </mesh>
+        theme.id === "planet" ? (
+          <PlanetPreviewBall player={currentPlayer} theme={theme} />
+        ) : (
+          <mesh position={[0, PREVIEW_Y, 0]}>
+            <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
+            <meshStandardMaterial
+              color={color}
+              emissive={color}
+              emissiveIntensity={Math.max(0.3, mat.baseEmissiveIntensity)}
+              roughness={mat.roughness}
+              metalness={mat.metalness}
+              transparent
+              opacity={0.7}
+            />
+          </mesh>
+        )
       )}
     </group>
   );
@@ -433,10 +588,102 @@ interface LastPlacedPieceState {
   player: Player;
 }
 
+/** Piece in a reach line — blinks faster to draw attention */
+function ReachPiece({
+  x,
+  y,
+  z,
+  player,
+  theme,
+}: {
+  x: number;
+  y: number;
+  z: number;
+  player: Player;
+  theme: ThemeConfig;
+}) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const matRef = useRef<THREE.MeshStandardMaterial>(null);
+  const [wx, wy, wz] = worldPos(x, y, z);
+  const mat = player === 1 ? theme.player1 : theme.player2;
+
+  useFrame(({ clock }) => {
+    if (!meshRef.current || !matRef.current) return;
+    const t = clock.getElapsedTime();
+    // ~3 Hz blink: clear, rapid pulse to signal urgency
+    const pulse = 0.5 + 0.5 * Math.sin(t * Math.PI * 3.0);
+    meshRef.current.scale.setScalar(1.0 + pulse * 0.12);
+    matRef.current.emissiveIntensity = 0.4 + pulse * 1.2;
+  });
+
+  return (
+    <mesh ref={meshRef} position={[wx, wy, wz]} castShadow>
+      <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
+      <meshStandardMaterial
+        ref={matRef}
+        color={mat.color}
+        emissive={mat.color}
+        emissiveIntensity={0.5}
+        roughness={mat.roughness}
+        metalness={mat.metalness}
+      />
+    </mesh>
+  );
+}
+
+/** Semi-transparent guide piece shown at win / block positions in assist mode */
+function GhostPiece({
+  x,
+  y,
+  z,
+  isWin,
+}: {
+  x: number;
+  y: number;
+  z: number;
+  /** true = current player's winning move (gold), false = blocking move (orange) */
+  isWin: boolean;
+}) {
+  const matRef = useRef<THREE.MeshStandardMaterial>(null);
+  const [wx, wy, wz] = worldPos(x, y, z);
+  const color = isWin ? "#fbbf24" : "#f97316";
+
+  useFrame(({ clock }) => {
+    if (!matRef.current) return;
+    const t = clock.getElapsedTime();
+    const pulse = 0.5 + 0.5 * Math.sin(t * Math.PI * 2.0);
+    matRef.current.opacity = 0.35 + pulse * 0.25;
+    matRef.current.emissiveIntensity = 0.3 + pulse * 0.7;
+  });
+
+  return (
+    <mesh position={[wx, wy, wz]}>
+      <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
+      <meshStandardMaterial
+        ref={matRef}
+        color={color}
+        emissive={color}
+        emissiveIntensity={0.5}
+        transparent
+        opacity={0.5}
+        roughness={0.15}
+        metalness={0.4}
+        depthWrite={false}
+      />
+    </mesh>
+  );
+}
+
 /** Inner scene rendered inside <Canvas> */
-function Board3DScene({ gameState, onMove }: Board3DProps) {
+function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
   const { board, currentPlayer, status, winningLine } = gameState;
   const isPlaying = status === "playing";
+
+  // Compute assist info when assist mode is active and game is in progress
+  const assistInfo = useMemo(() => {
+    if (!assistMode || !isPlaying) return null;
+    return getAssistInfo(board, currentPlayer);
+  }, [assistMode, board, currentPlayer, isPlaying]);
 
   const [fallingPiece, setFallingPiece] =
     useState<FallingPieceState | null>(null);
@@ -445,6 +692,22 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
     useState<LastPlacedPieceState | null>(null);
 
   const [hoveredColumn, setHoveredColumn] = useState<{ x: number; y: number } | null>(null);
+
+  // Camera shake + sparks state
+  const [shakeTrigger, setShakeTrigger] = useState(0);
+  const [sparks, setSparks] = useState<{ pos: [number, number, number]; color: string; id: number } | null>(null);
+
+  // Sound
+  const { playLand, playWin } = useSound();
+
+  // Fire win sound once when game transitions to a win state
+  const prevStatusRef = useRef(status);
+  useEffect(() => {
+    if (prevStatusRef.current === "playing" && (status === "player1_wins" || status === "player2_wins")) {
+      playWin();
+    }
+    prevStatusRef.current = status;
+  }, [status, playWin]);
 
   // Keep a ref in sync so useFrame can read without stale closure
   const hoveredColumnRef = useRef<{ x: number; y: number } | null>(null);
@@ -822,11 +1085,28 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
               lastPlacedPiece.z === z
             )
               return null;
+            // In assist mode, render reach / threat pieces with a faster pulse
+            const key = `${x},${y},${z}`;
+            if (
+              assistInfo &&
+              (assistInfo.reachCells.has(key) || assistInfo.threatCells.has(key))
+            ) {
+              return (
+                <ReachPiece
+                  key={`reach-${x}-${y}-${z}`}
+                  x={x}
+                  y={y}
+                  z={z}
+                  player={cell as Player}
+                  theme={theme}
+                />
+              );
+            }
             const pieceProps = {
               key: `piece-${x}-${y}-${z}`,
               x, y, z,
               player: cell as Player,
-              isWinning: winSet.has(`${x},${y},${z}`),
+              isWinning: winSet.has(key),
               theme,
             };
             return theme.id === "planet"
@@ -835,6 +1115,14 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
           })
         )
       )}
+
+      {/* Assist mode: ghost pieces for winning / blocking positions */}
+      {assistInfo?.winMoves.map(([x, y, z]) => (
+        <GhostPiece key={`win-${x}-${y}-${z}`} x={x} y={y} z={z} isWin={true} />
+      ))}
+      {assistInfo?.blockMoves.map(([x, y, z]) => (
+        <GhostPiece key={`block-${x}-${y}-${z}`} x={x} y={y} z={z} isWin={false} />
+      ))}
 
       {/* Falling piece animation for the most recent player move */}
       {fallingPiece && (
@@ -846,6 +1134,12 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
             z={fallingPiece.z}
             player={fallingPiece.player}
             onDone={() => {
+              // Play landing sound + camera shake + sparks
+              playLand();
+              setShakeTrigger((n) => n + 1);
+              const [wx, wy, wz] = worldPos(fallingPiece.x, fallingPiece.y, fallingPiece.z);
+              const mat = fallingPiece.player === 1 ? theme.player1 : theme.player2;
+              setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
               setLastPlacedPiece({
                 x: fallingPiece.x,
                 y: fallingPiece.y,
@@ -863,6 +1157,16 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
             y={fallingPiece.y}
             z={fallingPiece.z}
             player={fallingPiece.player}
+            onLand={() => {
+              // Play landing sound
+              playLand();
+              // Camera shake
+              setShakeTrigger((n) => n + 1);
+              // Spark burst at landing position
+              const [wx, wy, wz] = worldPos(fallingPiece.x, fallingPiece.y, fallingPiece.z);
+              const mat = fallingPiece.player === 1 ? theme.player1 : theme.player2;
+              setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
+            }}
             onDone={() => {
               setLastPlacedPiece({
                 x: fallingPiece.x,
@@ -875,6 +1179,19 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
             theme={theme}
           />
         )
+      )}
+
+      {/* Camera shake effect on piece landing */}
+      <CameraShake trigger={shakeTrigger} />
+
+      {/* Landing spark particles */}
+      {sparks && (
+        <Sparks
+          key={`sparks-${sparks.id}`}
+          position={sparks.pos}
+          color={sparks.color}
+          id={sparks.id}
+        />
       )}
 
       {/* Heartbeat pulse on the last-placed ball (hidden while a new ball is falling) */}
@@ -935,7 +1252,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
   );
 }
 
-export function Board3D({ gameState, onMove }: Board3DProps) {
+export function Board3D({ gameState, onMove, assistMode }: Board3DProps) {
   return (
     <div style={{ width: "100%", height: "580px" }}>
       <Canvas
@@ -945,7 +1262,7 @@ export function Board3D({ gameState, onMove }: Board3DProps) {
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
       >
         <Suspense fallback={null}>
-          <Board3DScene gameState={gameState} onMove={onMove} />
+          <Board3DScene gameState={gameState} onMove={onMove} assistMode={assistMode} />
         </Suspense>
       </Canvas>
     </div>

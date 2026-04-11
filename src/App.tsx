@@ -3,15 +3,18 @@ import { Board3D } from "./components/Board3D";
 import { BoardFlat } from "./components/BoardFlat";
 import { GameInfo } from "./components/GameInfo";
 import { ThemeSelector } from "./components/ThemeSelector";
+import { SoundControls } from "./components/SoundControls";
 import { useGame } from "./hooks/useGame";
 import { useTheme } from "./hooks/useTheme";
 import { ThemeProvider } from "./context/ThemeProvider";
+import { SoundProvider } from "./context/SoundProvider";
 import type { Difficulty, GameMode, Move } from "./game/types";
 
 function AppContent() {
   const [mode, setMode] = useState<GameMode>("pvc");
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
   const [view, setView] = useState<"3d" | "flat">("3d");
+  const [assistMode, setAssistMode] = useState(false);
   const { theme } = useTheme();
 
   const { state, makeMove, reset, undo, canUndo } = useGame({ mode, difficulty });
@@ -103,6 +106,8 @@ function AppContent() {
           onReset={reset}
           onUndo={undo}
           canUndo={canUndo}
+          assistMode={assistMode}
+          onAssistModeChange={setAssistMode}
         />
       </div>
 
@@ -153,9 +158,9 @@ function AppContent() {
         }}
       >
         {view === "3d" ? (
-          <Board3D gameState={state} onMove={handleHumanMove} />
+          <Board3D gameState={state} onMove={handleHumanMove} assistMode={assistMode} />
         ) : (
-          <BoardFlat gameState={state} onMove={handleHumanMove} />
+          <BoardFlat gameState={state} onMove={handleHumanMove} assistMode={assistMode} />
         )}
       </div>
 
@@ -187,6 +192,9 @@ function AppContent() {
           · On touch: 1-finger drag to snap &amp; drop · 2-finger swipe/pinch to rotate &amp; zoom
         </p>
       )}
+
+      {/* Sound controls — fixed bottom-right, always visible */}
+      <SoundControls />
     </div>
   );
 }
@@ -194,7 +202,9 @@ function AppContent() {
 export default function App() {
   return (
     <ThemeProvider>
-      <AppContent />
+      <SoundProvider>
+        <AppContent />
+      </SoundProvider>
     </ThemeProvider>
   );
 }

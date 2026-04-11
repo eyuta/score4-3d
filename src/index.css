@@ -15,3 +15,23 @@ body {
   margin: 0;
   padding: 0;
 }
+
+/* Assist mode: pulsing glow for reach / threat cells */
+@keyframes assist-reach-pulse {
+  0%, 100% { box-shadow: 0 0 8px 2px var(--reach-color), 0 0 16px 4px var(--reach-color); opacity: 1; }
+  50%        { box-shadow: 0 0 18px 6px var(--reach-color), 0 0 32px 8px var(--reach-color); opacity: 0.7; }
+}
+
+/* Assist mode: pulsing glow for win / block guide cells */
+@keyframes assist-guide-pulse {
+  0%, 100% { box-shadow: 0 0 10px 3px var(--guide-color), 0 0 20px 6px var(--guide-color); opacity: 0.85; }
+  50%        { box-shadow: 0 0 20px 8px var(--guide-color), 0 0 36px 10px var(--guide-color); opacity: 0.55; }
+}
+
+.assist-reach {
+  animation: assist-reach-pulse 0.8s ease-in-out infinite;
+}
+
+.assist-guide {
+  animation: assist-guide-pulse 1.0s ease-in-out infinite;
+}
