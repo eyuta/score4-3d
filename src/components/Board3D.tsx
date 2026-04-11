@@ -219,6 +219,8 @@ function Column({
           clearcoat={theme.rodMaterial.clearcoat}
           clearcoatRoughness={theme.rodMaterial.clearcoatRoughness}
           transmission={theme.rodMaterial.transmission}
+          thickness={theme.rodMaterial.thickness ?? 0}
+          ior={theme.rodMaterial.ior ?? 1.5}
           transparent={theme.rodMaterial.transmission > 0 || theme.rodMaterial.opacity < 1}
           opacity={isHovered ? Math.min(theme.rodMaterial.opacity + 0.15, 1) : theme.rodMaterial.opacity}
         />
@@ -588,6 +590,8 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
           roughness={theme.boardMaterial.roughness}
           metalness={theme.boardMaterial.metalness}
           transmission={theme.boardMaterial.transmission}
+          thickness={theme.boardMaterial.thickness ?? 0}
+          ior={theme.boardMaterial.ior ?? 1.5}
           clearcoat={theme.boardMaterial.clearcoat}
           clearcoatRoughness={theme.boardMaterial.clearcoatRoughness}
           transparent={theme.boardMaterial.transmission > 0 || theme.boardMaterial.opacity < 1}

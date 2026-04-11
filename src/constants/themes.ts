@@ -18,6 +18,10 @@ export interface SurfaceMaterial {
   clearcoat: number;
   clearcoatRoughness: number;
   opacity: number;
+  /** Physical thickness of the glass volume (world units) — used by MeshPhysicalMaterial for IOR-based refraction */
+  thickness?: number;
+  /** Index of refraction (default 1.5 = standard glass; higher = more refractive/diamond-like) */
+  ior?: number;
   /** Optional emissive color for glowing effects (e.g. neon tubes in cyber mode) */
   emissive?: string;
   /** Emissive glow intensity — works with bloom post-processing */
@@ -144,29 +148,33 @@ const cyber: ThemeConfig = {
   /** Fluorescent pink — same treatment */
   player2: { color: "#ff2d9b", roughness: 0.0, metalness: 0.1, baseEmissiveIntensity: 3.0 },
   winColor: "#f0ff00",
-  /** Transparent glass board with subtle neon glow so it stands out against the black background */
+  /** Transparent glass board — fully refractive with a subtle cyan emissive glow so it catches neon bloom */
   boardMaterial: {
     color: "#80e8ff",
-    roughness: 0.05,
+    roughness: 0.0,
     metalness: 0,
-    transmission: 0.5,
+    transmission: 1.0,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    clearcoatRoughness: 0.0,
     opacity: 1.0,
+    thickness: 0.3,
+    ior: 1.5,
     emissive: "#0077bb",
-    emissiveIntensity: 0.8,
+    emissiveIntensity: 0.6,
   },
-  /** Semi-transparent glass rods with neon cyan emissive glow — visible against the black background */
+  /** Fully transparent glass rods with intense cyan emissive — bloom makes them glow like neon tubes */
   rodMaterial: {
     color: "#40d8ff",
     roughness: 0.0,
     metalness: 0,
-    transmission: 0.5,
+    transmission: 1.0,
     clearcoat: 1.0,
     clearcoatRoughness: 0.0,
     opacity: 1.0,
+    thickness: 0.2,
+    ior: 1.5,
     emissive: "#00e5ff",
-    emissiveIntensity: 2.0,
+    emissiveIntensity: 2.5,
   },
   gridColor1: "#00ffff",
   gridColor2: "#ff00aa",
