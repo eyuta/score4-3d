@@ -10,8 +10,8 @@ const THEME_ICONS: Record<ThemeId, string> = {
 };
 
 export function ThemeSelector() {
-  const { themeId, setThemeId, theme } = useTheme();
-  const isDark = theme.id !== "vivid";
+  const { themeId, setThemeId } = useTheme();
+  const isDark = true;
 
   return (
     <div
@@ -29,7 +29,7 @@ export function ThemeSelector() {
       }}
     >
       <span
-        className="text-xs font-semibold tracking-widest uppercase mr-1 select-none"
+        className="text-xs font-semibold tracking-widest uppercase mr-1 select-none cursor-default"
         style={{ color: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)" }}
       >
         Theme
@@ -40,7 +40,7 @@ export function ThemeSelector() {
           <button
             key={id}
             onClick={() => setThemeId(id)}
-            className="px-3 py-1 rounded-lg text-xs font-bold tracking-wide transition-all duration-200 capitalize select-none"
+            className="px-3 py-1 rounded-lg text-xs font-bold tracking-wide transition-all duration-200 capitalize select-none cursor-pointer"
             style={
               active
                 ? {
