@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
 import type React from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { EffectComposer, Bloom, Vignette, SSAO } from "@react-three/postprocessing";
 import gsap from "gsap";
 import * as THREE from "three";
@@ -27,6 +27,12 @@ const PREVIEW_Y = 1.5 * LAYER_SPACING + 2 * BALL_RADIUS + 0.3;
 const BOARD_THICKNESS = 0.3;
 const BOARD_PADDING = 1.2;
 const BOARD_Y_OFFSET = 0.15; // gap between rods bottom and board top
+
+/** Planet theme texture URLs (public domain, via GitHub CDN) */
+const EARTH_TEXTURE_URL =
+  "https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg";
+const MARS_TEXTURE_URL =
+  "https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/mars_1k_color.jpg";
 
 /** World-space position for board cell [z][y][x] */
 function worldPos(x: number, y: number, z: number): [number, number, number] {
@@ -181,6 +187,154 @@ function FallingPiece({
         metalness={mat.metalness}
         iridescence={mat.iridescence ?? 0}
         iridescenceIOR={mat.iridescenceIOR ?? 1.5}
+      />
+    </mesh>
+  );
+}
+
+/** Planet theme — static piece with Earth or Mars texture loaded via TextureLoader */
+function PlanetPiece({
+  x,
+  y,
+  z,
+  player,
+  isWinning,
+  theme,
+}: {
+  x: number;
+  y: number;
+  z: number;
+  player: Player;
+  isWinning: boolean;
+  theme: ThemeConfig;
+}) {
+  const [wx, wy, wz] = worldPos(x, y, z);
+  const mat = player === 1 ? theme.player1 : theme.player2;
+  const texUrl = player === 1 ? EARTH_TEXTURE_URL : MARS_TEXTURE_URL;
+  const texture = useLoader(THREE.TextureLoader, texUrl);
+  const emissiveIntensity = isWinning
+    ? Math.max(1.5, mat.baseEmissiveIntensity * 1.5)
+    : mat.baseEmissiveIntensity;
+  return (
+    <mesh position={[wx, wy, wz]} castShadow>
+      <sphereGeometry args={[BALL_RADIUS, 64, 64]} />
+      <meshStandardMaterial
+        map={isWinning ? null : texture}
+        color={isWinning ? theme.winColor : "#ffffff"}
+        emissive={emissiveIntensity > 0 ? (isWinning ? theme.winColor : mat.color) : "#000000"}
+        emissiveIntensity={emissiveIntensity}
+        roughness={isWinning ? 0.0 : mat.roughness}
+        metalness={mat.metalness}
+      />
+    </mesh>
+  );
+}
+
+/** Planet theme — last-placed piece with heartbeat pulse and texture */
+function PlanetPulsePiece({
+  x,
+  y,
+  z,
+  player,
+  isWinning,
+  theme,
+}: {
+  x: number;
+  y: number;
+  z: number;
+  player: Player;
+  isWinning: boolean;
+  theme: ThemeConfig;
+}) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const matRef = useRef<THREE.MeshStandardMaterial>(null);
+  const [wx, wy, wz] = worldPos(x, y, z);
+  const mat = player === 1 ? theme.player1 : theme.player2;
+  const texUrl = player === 1 ? EARTH_TEXTURE_URL : MARS_TEXTURE_URL;
+  const texture = useLoader(THREE.TextureLoader, texUrl);
+
+  useFrame(({ clock }) => {
+    if (!meshRef.current || !matRef.current) return;
+    const t = clock.getElapsedTime();
+    const pulse = 0.5 + 0.5 * Math.sin(t * Math.PI * 1.5);
+    meshRef.current.scale.setScalar(1.0 + pulse * 0.08);
+    matRef.current.emissiveIntensity = 0.2 + pulse * 0.5;
+  });
+
+  return (
+    <mesh ref={meshRef} position={[wx, wy, wz]} castShadow>
+      <sphereGeometry args={[BALL_RADIUS, 64, 64]} />
+      <meshStandardMaterial
+        ref={matRef}
+        map={isWinning ? null : texture}
+        color={isWinning ? theme.winColor : "#ffffff"}
+        emissive={mat.color}
+        emissiveIntensity={0.3}
+        roughness={isWinning ? 0.1 : mat.roughness}
+        metalness={mat.metalness}
+      />
+    </mesh>
+  );
+}
+
+/** Planet theme — falling piece animation with texture */
+function PlanetFallingPiece({
+  x,
+  y,
+  z,
+  player,
+  onDone,
+  theme,
+}: {
+  x: number;
+  y: number;
+  z: number;
+  player: Player;
+  onDone: () => void;
+  theme: ThemeConfig;
+}) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const [wx, wyTarget, wz] = worldPos(x, y, z);
+  const onDoneRef = useRef(onDone);
+  const texUrl = player === 1 ? EARTH_TEXTURE_URL : MARS_TEXTURE_URL;
+  const texture = useLoader(THREE.TextureLoader, texUrl);
+  const mat = player === 1 ? theme.player1 : theme.player2;
+
+  useEffect(() => {
+    onDoneRef.current = onDone;
+  }, [onDone]);
+
+  useEffect(() => {
+    if (!meshRef.current) return;
+    const obj = { y: PREVIEW_Y };
+    const tween = gsap.to(obj, {
+      y: wyTarget,
+      duration: 1.2,
+      ease: z === 0 ? "power2.out" : "elastic.out(1, 0.5)",
+      onUpdate: () => {
+        if (meshRef.current) {
+          meshRef.current.position.y = obj.y;
+        }
+      },
+      onComplete: () => {
+        onDoneRef.current();
+      },
+    });
+    return () => {
+      tween.kill();
+    };
+  }, [wyTarget, z]);
+
+  return (
+    <mesh ref={meshRef} position={[wx, PREVIEW_Y, wz]} castShadow>
+      <sphereGeometry args={[BALL_RADIUS, 64, 64]} />
+      <meshStandardMaterial
+        map={texture}
+        color="#ffffff"
+        emissive={mat.baseEmissiveIntensity > 0 ? mat.color : "#000000"}
+        emissiveIntensity={mat.baseEmissiveIntensity}
+        roughness={mat.roughness}
+        metalness={mat.metalness}
       />
     </mesh>
   );
@@ -555,11 +709,13 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
 
   return (
     <>
-      {/* Scene background color */}
-      <color attach="background" args={[theme.sceneBackground]} />
+      {/* Scene background: environment skybox for planet theme, solid color otherwise */}
+      {!theme.useEnvironmentBackground && (
+        <color attach="background" args={[theme.sceneBackground]} />
+      )}
 
-      {/* Environment map for metallic piece reflections */}
-      <Environment preset={theme.environmentPreset} environmentIntensity={theme.environmentIntensity ?? 1} />
+      {/* Environment map for metallic piece reflections; also used as skybox for planet theme */}
+      <Environment preset={theme.environmentPreset} background={theme.useEnvironmentBackground ?? false} environmentIntensity={theme.environmentIntensity ?? 1} />
 
       {/* Dynamic lighting based on theme */}
       <ambientLight intensity={lighting.ambientIntensity} />
@@ -666,54 +822,86 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
               lastPlacedPiece.z === z
             )
               return null;
-            return (
-              <Piece
-                key={`piece-${x}-${y}-${z}`}
-                x={x}
-                y={y}
-                z={z}
-                player={cell as Player}
-                isWinning={winSet.has(`${x},${y},${z}`)}
-                theme={theme}
-              />
-            );
+            const pieceProps = {
+              key: `piece-${x}-${y}-${z}`,
+              x, y, z,
+              player: cell as Player,
+              isWinning: winSet.has(`${x},${y},${z}`),
+              theme,
+            };
+            return theme.id === "planet"
+              ? <PlanetPiece {...pieceProps} />
+              : <Piece {...pieceProps} />;
           })
         )
       )}
 
       {/* Falling piece animation for the most recent player move */}
       {fallingPiece && (
-        <FallingPiece
-          key={fallingPiece.id}
-          x={fallingPiece.x}
-          y={fallingPiece.y}
-          z={fallingPiece.z}
-          player={fallingPiece.player}
-          onDone={() => {
-            setLastPlacedPiece({
-              x: fallingPiece.x,
-              y: fallingPiece.y,
-              z: fallingPiece.z,
-              player: fallingPiece.player,
-            });
-            setFallingPiece(null);
-          }}
-          theme={theme}
-        />
+        theme.id === "planet" ? (
+          <PlanetFallingPiece
+            key={fallingPiece.id}
+            x={fallingPiece.x}
+            y={fallingPiece.y}
+            z={fallingPiece.z}
+            player={fallingPiece.player}
+            onDone={() => {
+              setLastPlacedPiece({
+                x: fallingPiece.x,
+                y: fallingPiece.y,
+                z: fallingPiece.z,
+                player: fallingPiece.player,
+              });
+              setFallingPiece(null);
+            }}
+            theme={theme}
+          />
+        ) : (
+          <FallingPiece
+            key={fallingPiece.id}
+            x={fallingPiece.x}
+            y={fallingPiece.y}
+            z={fallingPiece.z}
+            player={fallingPiece.player}
+            onDone={() => {
+              setLastPlacedPiece({
+                x: fallingPiece.x,
+                y: fallingPiece.y,
+                z: fallingPiece.z,
+                player: fallingPiece.player,
+              });
+              setFallingPiece(null);
+            }}
+            theme={theme}
+          />
+        )
       )}
 
-      {/* Heartbeat pulse on the last-placed ball */}
-      {lastPlacedPiece && (
-        <PulsePiece
-          x={lastPlacedPiece.x}
-          y={lastPlacedPiece.y}
-          z={lastPlacedPiece.z}
-          player={lastPlacedPiece.player}
-          isWinning={winSet.has(
-            `${lastPlacedPiece.x},${lastPlacedPiece.y},${lastPlacedPiece.z}`
-          )}
-          theme={theme}
-        />
+      {/* Heartbeat pulse on the last-placed ball (hidden while a new ball is falling) */}
+      {lastPlacedPiece && !fallingPiece && (
+        theme.id === "planet" ? (
+          <PlanetPulsePiece
+            x={lastPlacedPiece.x}
+            y={lastPlacedPiece.y}
+            z={lastPlacedPiece.z}
+            player={lastPlacedPiece.player}
+            isWinning={winSet.has(
+              `${lastPlacedPiece.x},${lastPlacedPiece.y},${lastPlacedPiece.z}`
+            )}
+            theme={theme}
+          />
+        ) : (
+          <PulsePiece
+            x={lastPlacedPiece.x}
+            y={lastPlacedPiece.y}
+            z={lastPlacedPiece.z}
+            player={lastPlacedPiece.player}
+            isWinning={winSet.has(
+              `${lastPlacedPiece.x},${lastPlacedPiece.y},${lastPlacedPiece.z}`
+            )}
+            theme={theme}
+          />
+        )
       )}
 
       {/* Horizontal grid markers at each layer */}
@@ -756,7 +944,9 @@ export function Board3D({ gameState, onMove }: Board3DProps) {
         dpr={[1, 2]}
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
       >
-        <Board3DScene gameState={gameState} onMove={onMove} />
+        <Suspense fallback={null}>
+          <Board3DScene gameState={gameState} onMove={onMove} />
+        </Suspense>
       </Canvas>
     </div>
   );
