@@ -1,4 +1,4 @@
-import { applyMove, getValidMoves, isBoardFull } from "../game/board";
+import { applyMove, getGravityMoves, isBoardFull } from "../game/board";
 import { checkWin, countThreats } from "../game/winChecker";
 import type { Board, Difficulty, Move, Player } from "../game/types";
 
@@ -44,7 +44,7 @@ function minimax(
   if (isBoardFull(board) || depth === 0) return evaluate(board, aiPlayer);
 
   const currentPlayer: Player = isMaximizing ? aiPlayer : opponent;
-  const moves = getValidMoves(board);
+  const moves = getGravityMoves(board);
 
   if (isMaximizing) {
     let maxEval = -Infinity;
@@ -76,7 +76,7 @@ export function getBestMove(
   difficulty: Difficulty
 ): Move | null {
   const depth = DEPTH_MAP[difficulty];
-  const moves = getValidMoves(board);
+  const moves = getGravityMoves(board);
   if (moves.length === 0) return null;
 
   let bestMove: Move = moves[0];

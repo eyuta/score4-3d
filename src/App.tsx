@@ -122,7 +122,7 @@ export default function App() {
 
       {view === "3d" && (
         <p style={{ margin: 0, color: "#475569", fontSize: 12 }}>
-          Drag to rotate • Scroll to zoom • Click a cell to place your piece
+          Drag to rotate • Scroll to zoom • Hover a column to preview • Click a column to drop your piece
         </p>
       )}
     </div>
