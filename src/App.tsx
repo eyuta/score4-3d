@@ -2,13 +2,17 @@ import { useState } from "react";
 import { Board3D } from "./components/Board3D";
 import { BoardFlat } from "./components/BoardFlat";
 import { GameInfo } from "./components/GameInfo";
+import { ThemeSelector } from "./components/ThemeSelector";
 import { useGame } from "./hooks/useGame";
+import { useTheme } from "./hooks/useTheme";
+import { ThemeProvider } from "./context/ThemeProvider";
 import type { Difficulty, GameMode } from "./game/types";
 
-export default function App() {
+function AppContent() {
   const [mode, setMode] = useState<GameMode>("pvc");
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
   const [view, setView] = useState<"3d" | "flat">("3d");
+  const { theme } = useTheme();
 
   const { state, makeMove, reset } = useGame({ mode, difficulty });
 
@@ -22,38 +26,55 @@ export default function App() {
     reset();
   }
 
+  const isDark = theme.id !== "vivid";
+
   return (
     <div
       className="min-h-screen flex flex-col items-center gap-5 px-4 py-6 font-mono"
       style={{
-        background: "linear-gradient(135deg, #020617 0%, #040d20 50%, #020617 100%)",
-        color: "#e2e8f0",
+        background: theme.appBackground,
+        color: theme.appTextColor,
       }}
     >
       {/* Scanlines overlay for cyber effect */}
-      <div
-        className="pointer-events-none fixed inset-0 z-0"
-        style={{
-          background:
-            "repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px)",
-        }}
-      />
+      {isDark && (
+        <div
+          className="pointer-events-none fixed inset-0 z-0"
+          style={{
+            background:
+              "repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px)",
+          }}
+        />
+      )}
 
       {/* Title */}
       <div className="relative z-10 text-center">
         <h1
           className="m-0 text-4xl font-black tracking-tight"
-          style={{
-            background: "linear-gradient(90deg, #06b6d4, #818cf8, #4ade80)",
-            WebkitBackgroundClip: "text",
-            WebkitTextFillColor: "transparent",
-            textShadow: "none",
-            filter: "drop-shadow(0 0 20px rgba(6,182,212,0.4))",
-          }}
+          style={
+            isDark
+              ? {
+                  background: "linear-gradient(90deg, #06b6d4, #818cf8, #4ade80)",
+                  WebkitBackgroundClip: "text",
+                  WebkitTextFillColor: "transparent",
+                  textShadow: "none",
+                  filter: "drop-shadow(0 0 20px rgba(6,182,212,0.4))",
+                }
+              : {
+                  background: "linear-gradient(90deg, #ff3333, #ff8c00, #2266ff)",
+                  WebkitBackgroundClip: "text",
+                  WebkitTextFillColor: "transparent",
+                  textShadow: "none",
+                  filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.15))",
+                }
+          }
         >
           SCORE4·3D
         </h1>
-        <p className="mt-1 text-cyan-700 text-xs tracking-widest uppercase">
+        <p
+          className="mt-1 text-xs tracking-widest uppercase"
+          style={{ color: isDark ? "#164e63" : "#92400e" }}
+        >
           4×4×4 Connect Four — four in a row in any direction
         </p>
       </div>
@@ -71,37 +92,50 @@ export default function App() {
         />
       </div>
 
-      {/* View toggle */}
-      <div className="relative z-10 flex gap-2">
-        <button
-          onClick={() => setView("3d")}
-          className={`px-4 py-1.5 rounded-lg text-sm font-bold border transition-all ${
-            view === "3d"
-              ? "bg-cyan-950 border-cyan-500 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.4)]"
-              : "bg-slate-900/60 border-slate-700 text-slate-400 hover:border-slate-500"
-          }`}
-        >
-          ◈ 3D View
-        </button>
-        <button
-          onClick={() => setView("flat")}
-          className={`px-4 py-1.5 rounded-lg text-sm font-bold border transition-all ${
-            view === "flat"
-              ? "bg-cyan-950 border-cyan-500 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.4)]"
-              : "bg-slate-900/60 border-slate-700 text-slate-400 hover:border-slate-500"
-          }`}
-        >
-          ▦ Layered View
-        </button>
+      {/* View toggle + Theme selector */}
+      <div className="relative z-10 flex flex-wrap gap-3 items-center justify-center">
+        <div className="flex gap-2">
+          <button
+            onClick={() => setView("3d")}
+            className={`px-4 py-1.5 rounded-lg text-sm font-bold border transition-all ${
+              view === "3d"
+                ? isDark
+                  ? "bg-cyan-950 border-cyan-500 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.4)]"
+                  : "bg-orange-100 border-orange-400 text-orange-700 shadow-[0_2px_8px_rgba(255,140,0,0.3)]"
+                : isDark
+                ? "bg-slate-900/60 border-slate-700 text-slate-400 hover:border-slate-500"
+                : "bg-white/60 border-stone-300 text-stone-500 hover:border-stone-400"
+            }`}
+          >
+            ◈ 3D View
+          </button>
+          <button
+            onClick={() => setView("flat")}
+            className={`px-4 py-1.5 rounded-lg text-sm font-bold border transition-all ${
+              view === "flat"
+                ? isDark
+                  ? "bg-cyan-950 border-cyan-500 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.4)]"
+                  : "bg-orange-100 border-orange-400 text-orange-700 shadow-[0_2px_8px_rgba(255,140,0,0.3)]"
+                : isDark
+                ? "bg-slate-900/60 border-slate-700 text-slate-400 hover:border-slate-500"
+                : "bg-white/60 border-stone-300 text-stone-500 hover:border-stone-400"
+            }`}
+          >
+            ▦ Layered View
+          </button>
+        </div>
+        <ThemeSelector />
       </div>
 
       {/* Board */}
       <div
-        className="relative z-10 w-full max-w-3xl rounded-2xl overflow-hidden border border-cyan-900/40"
+        className="relative z-10 w-full max-w-3xl rounded-2xl overflow-hidden border"
         style={{
-          background: "rgba(2,8,23,0.95)",
-          boxShadow:
-            "0 0 40px rgba(6,182,212,0.08), 0 0 80px rgba(6,182,212,0.04), inset 0 1px 0 rgba(6,182,212,0.06)",
+          background: isDark ? "rgba(2,8,23,0.95)" : "rgba(255,255,255,0.7)",
+          borderColor: isDark ? "rgba(6,182,212,0.15)" : "rgba(0,0,0,0.12)",
+          boxShadow: isDark
+            ? "0 0 40px rgba(6,182,212,0.08), 0 0 80px rgba(6,182,212,0.04), inset 0 1px 0 rgba(6,182,212,0.06)"
+            : "0 4px 24px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.8)",
         }}
       >
         {view === "3d" ? (
@@ -112,26 +146,40 @@ export default function App() {
       </div>
 
       {/* Legend */}
-      <div className="relative z-10 flex gap-6 text-xs text-slate-500">
+      <div
+        className="relative z-10 flex gap-6 text-xs"
+        style={{ color: isDark ? "#64748b" : "#78716c" }}
+      >
         <span>
-          <span className="text-emerald-400 font-bold">●</span>{" "}
-          <span className="text-slate-400">Player 1</span>
+          <span style={{ color: theme.player1.color }} className="font-bold">●</span>{" "}
+          <span style={{ color: isDark ? "#94a3b8" : "#57534e" }}>Player 1</span>
         </span>
         <span>
-          <span className="text-rose-400 font-bold">●</span>{" "}
-          <span className="text-slate-400">Player 2</span>
+          <span style={{ color: theme.player2.color }} className="font-bold">●</span>{" "}
+          <span style={{ color: isDark ? "#94a3b8" : "#57534e" }}>Player 2</span>
         </span>
         <span>
-          <span className="text-amber-400 font-bold">●</span>{" "}
-          <span className="text-slate-400">Winning</span>
+          <span style={{ color: theme.winColor }} className="font-bold">●</span>{" "}
+          <span style={{ color: isDark ? "#94a3b8" : "#57534e" }}>Winning</span>
         </span>
       </div>
 
       {view === "3d" && (
-        <p className="relative z-10 text-slate-600 text-xs tracking-wide">
+        <p
+          className="relative z-10 text-xs tracking-wide"
+          style={{ color: isDark ? "#334155" : "#a8a29e" }}
+        >
           Drag to rotate · Scroll to zoom · Hover a column to preview · Click a column to drop your piece
         </p>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
   );
 }
