@@ -211,8 +211,8 @@ function Column({
         <cylinderGeometry args={[ROD_RADIUS, ROD_RADIUS, rodHeight, 16]} />
         <meshPhysicalMaterial
           color={isHovered ? color : theme.rodMaterial.color}
-          emissive={isHovered ? color : "#000000"}
-          emissiveIntensity={isHovered ? 0.2 : 0}
+          emissive={isHovered ? color : (theme.rodMaterial.emissive ?? "#000000")}
+          emissiveIntensity={isHovered ? 0.2 : (theme.rodMaterial.emissiveIntensity ?? 0)}
           roughness={theme.rodMaterial.roughness}
           metalness={theme.rodMaterial.metalness}
           clearcoat={theme.rodMaterial.clearcoat}
@@ -515,6 +515,8 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
         />
         <meshPhysicalMaterial
           color={theme.boardMaterial.color}
+          emissive={theme.boardMaterial.emissive ?? "#000000"}
+          emissiveIntensity={theme.boardMaterial.emissiveIntensity ?? 0}
           roughness={theme.boardMaterial.roughness}
           metalness={theme.boardMaterial.metalness}
           transmission={theme.boardMaterial.transmission}
