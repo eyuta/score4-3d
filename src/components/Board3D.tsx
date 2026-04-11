@@ -674,6 +674,16 @@ function GhostPiece({
   );
 }
 
+/** Applies per-theme WebGL renderer settings (tone mapping exposure) inside the Canvas context */
+function RendererSettings() {
+  const { gl } = useThree();
+  const { theme } = useTheme();
+  useLayoutEffect(() => {
+    gl.toneMappingExposure = theme.toneMappingExposure ?? 1.0;
+  }, [gl, theme]);
+  return null;
+}
+
 /** Inner scene rendered inside <Canvas> */
 function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
   const { board, currentPlayer, status, winningLine } = gameState;
@@ -972,6 +982,9 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
 
   return (
     <>
+      {/* Apply per-theme renderer settings (tone mapping exposure etc.) */}
+      <RendererSettings />
+
       {/* Scene background: environment skybox for planet theme, solid color otherwise */}
       {!theme.useEnvironmentBackground && (
         <color attach="background" args={[theme.sceneBackground]} />
