@@ -989,6 +989,13 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
         shadow-mapSize={[2048, 2048]}
         color={lighting.directionalColor}
       />
+      {lighting.directional2Intensity !== null && lighting.directional2Intensity !== undefined && (
+        <directionalLight
+          position={[-6, 10, -8]}
+          intensity={lighting.directional2Intensity}
+          color={lighting.directional2Color ?? "#ffffff"}
+        />
+      )}
       <pointLight position={[-8, 4, -6]} color={lighting.pointLight1Color} intensity={lighting.pointLight1Intensity} />
       <pointLight position={[6, -4, 6]} color={lighting.pointLight2Color} intensity={lighting.pointLight2Intensity} />
 
