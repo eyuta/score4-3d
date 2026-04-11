@@ -18,6 +18,10 @@ export interface SurfaceMaterial {
   clearcoat: number;
   clearcoatRoughness: number;
   opacity: number;
+  /** Optional emissive color for glowing effects (e.g. neon tubes in cyber mode) */
+  emissive?: string;
+  /** Emissive glow intensity — works with bloom post-processing */
+  emissiveIntensity?: number;
 }
 
 export interface LightingConfig {
@@ -140,25 +144,29 @@ const cyber: ThemeConfig = {
   /** Fluorescent pink — same treatment */
   player2: { color: "#ff2d9b", roughness: 0.0, metalness: 0.1, baseEmissiveIntensity: 3.0 },
   winColor: "#f0ff00",
-  /** Transparent glass board — pieces appear to float in mid-air */
+  /** Transparent glass board with subtle neon glow so it stands out against the black background */
   boardMaterial: {
     color: "#80e8ff",
     roughness: 0.05,
     metalness: 0,
-    transmission: 0.92,
+    transmission: 0.5,
     clearcoat: 1.0,
     clearcoatRoughness: 0.05,
     opacity: 1.0,
+    emissive: "#0077bb",
+    emissiveIntensity: 0.8,
   },
-  /** Fully transparent glass rods — neon pieces glow through them */
+  /** Semi-transparent glass rods with neon cyan emissive glow — visible against the black background */
   rodMaterial: {
     color: "#40d8ff",
     roughness: 0.0,
     metalness: 0,
-    transmission: 1.0,
+    transmission: 0.5,
     clearcoat: 1.0,
     clearcoatRoughness: 0.0,
     opacity: 1.0,
+    emissive: "#00e5ff",
+    emissiveIntensity: 2.0,
   },
   gridColor1: "#00ffff",
   gridColor2: "#ff00aa",
