@@ -12,14 +12,14 @@ interface Board3DProps {
   onMove: (move: Move) => void;
 }
 
-const CELL_SPACING = 1.5;
-const LAYER_SPACING = 2.2;
+const CELL_SPACING = 1.8;
+const LAYER_SPACING = 1.6;
 const BALL_RADIUS = 0.55;
 const ROD_RADIUS = 0.10;
 
 // y position of each layer's center: (z - 1.5) * LAYER_SPACING
-// Layer 0: -3.3, Layer 1: -1.1, Layer 2: 1.1, Layer 3: 3.3
-const PREVIEW_Y = (BOARD_SIZE - 1.5) * LAYER_SPACING; // just above the top layer (~5.5)
+// Preview ball sits just above the rod tip (rod top + 1 ball diameter + small gap)
+const PREVIEW_Y = 1.5 * LAYER_SPACING + 2 * BALL_RADIUS + 0.3;
 
 const PLAYER_COLORS: Record<Player, string> = {
   1: "#d4af37", // P1: Gold
@@ -85,6 +85,49 @@ function Piece({
   );
 }
 
+/** Last-placed ball with a continuous heartbeat (scale + emissive pulse) */
+function PulsePiece({
+  x,
+  y,
+  z,
+  player,
+  isWinning,
+}: {
+  x: number;
+  y: number;
+  z: number;
+  player: Player;
+  isWinning: boolean;
+}) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const matRef = useRef<THREE.MeshStandardMaterial>(null);
+  const [wx, wy, wz] = worldPos(x, y, z);
+  const color = isWinning ? WIN_COLORS[player] : PLAYER_COLORS[player];
+
+  useFrame(({ clock }) => {
+    if (!meshRef.current || !matRef.current) return;
+    // ~0.75 Hz heartbeat: smooth 0→1→0 cycle
+    const t = clock.getElapsedTime();
+    const pulse = 0.5 + 0.5 * Math.sin(t * Math.PI * 1.5);
+    meshRef.current.scale.setScalar(1.0 + pulse * 0.08);
+    matRef.current.emissiveIntensity = 0.2 + pulse * 0.5;
+  });
+
+  return (
+    <mesh ref={meshRef} position={[wx, wy, wz]} castShadow>
+      <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
+      <meshStandardMaterial
+        ref={matRef}
+        color={color}
+        emissive={color}
+        emissiveIntensity={0.3}
+        roughness={isWinning ? 0.1 : PLAYER_ROUGHNESS[player]}
+        metalness={1.0}
+      />
+    </mesh>
+  );
+}
+
 /** Piece that animates falling from PREVIEW_Y down to its target position with a bounce */
 function FallingPiece({
   x,
@@ -112,8 +155,8 @@ function FallingPiece({
     const obj = { y: PREVIEW_Y };
     const tween = gsap.to(obj, {
       y: wyTarget,
-      duration: 0.8,
-      ease: "elastic.out(1, 0.5)",
+      duration: 1.2,
+      ease: z === 0 ? "power2.out" : "elastic.out(1, 0.5)",
       onUpdate: () => {
         if (meshRef.current) {
           meshRef.current.position.y = obj.y;
@@ -126,7 +169,7 @@ function FallingPiece({
     return () => {
       tween.kill();
     };
-  }, [wyTarget]);
+  }, [wyTarget, z]);
 
   return (
     <mesh ref={meshRef} position={[wx, PREVIEW_Y, wz]} castShadow>
@@ -220,6 +263,13 @@ interface FallingPieceState {
   id: number;
 }
 
+interface LastPlacedPieceState {
+  x: number;
+  y: number;
+  z: number;
+  player: Player;
+}
+
 /** Inner scene rendered inside <Canvas> */
 function Board3DScene({ gameState, onMove }: Board3DProps) {
   const { board, currentPlayer, status, winningLine } = gameState;
@@ -227,6 +277,9 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
 
   const [fallingPiece, setFallingPiece] =
     useState<FallingPieceState | null>(null);
+
+  const [lastPlacedPiece, setLastPlacedPiece] =
+    useState<LastPlacedPieceState | null>(null);
 
   const [hoveredColumn, setHoveredColumn] = useState<{ x: number; y: number } | null>(null);
 
@@ -253,6 +306,20 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
     const prevBoard = prevBoardRef.current;
     prevBoardRef.current = board;
     if (prevBoard === board) return;
+
+    // Detect board reset (no pieces) — clear last-placed pulse indicator.
+    let hasPiece = false;
+    outer: for (let z = 0; z < BOARD_SIZE; z++) {
+      for (let y = 0; y < BOARD_SIZE; y++) {
+        for (let x = 0; x < BOARD_SIZE; x++) {
+          if (getCellState(board, x, y, z) !== 0) { hasPiece = true; break outer; }
+        }
+      }
+    }
+    if (!hasPiece) {
+      setLastPlacedPiece(null);
+      return;
+    }
 
     // Human moves are already handled by handleColumnClick; skip them here.
     if (humanMoveRef.current) {
@@ -499,6 +566,14 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
               fallingPiece.z === z
             )
               return null;
+            // Skip the last-placed piece — PulsePiece renders there instead
+            if (
+              lastPlacedPiece &&
+              lastPlacedPiece.x === x &&
+              lastPlacedPiece.y === y &&
+              lastPlacedPiece.z === z
+            )
+              return null;
             return (
               <Piece
                 key={`piece-${x}-${y}-${z}`}
@@ -521,7 +596,28 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
           y={fallingPiece.y}
           z={fallingPiece.z}
           player={fallingPiece.player}
-          onDone={() => setFallingPiece(null)}
+          onDone={() => {
+            setLastPlacedPiece({
+              x: fallingPiece.x,
+              y: fallingPiece.y,
+              z: fallingPiece.z,
+              player: fallingPiece.player,
+            });
+            setFallingPiece(null);
+          }}
+        />
+      )}
+
+      {/* Heartbeat pulse on the last-placed ball (hidden while a new ball is falling) */}
+      {lastPlacedPiece && !fallingPiece && (
+        <PulsePiece
+          x={lastPlacedPiece.x}
+          y={lastPlacedPiece.y}
+          z={lastPlacedPiece.z}
+          player={lastPlacedPiece.player}
+          isWinning={winSet.has(
+            `${lastPlacedPiece.x},${lastPlacedPiece.y},${lastPlacedPiece.z}`
+          )}
         />
       )}
 
@@ -551,8 +647,8 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
 
 export function Board3D({ gameState, onMove }: Board3DProps) {
   return (
-    <div style={{ width: "100%", height: "480px" }}>
-      <Canvas camera={{ position: [8, 8, 12], fov: 45 }} shadows>
+    <div style={{ width: "100%", height: "580px" }}>
+      <Canvas camera={{ position: [7, 7, 10], fov: 45 }} shadows>
         <Board3DScene gameState={gameState} onMove={onMove} />
       </Canvas>
     </div>
