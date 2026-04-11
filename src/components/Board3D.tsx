@@ -161,7 +161,9 @@ function Column({
           opacity={hovered ? 0.9 : 0.35}
         />
       </mesh>
-      {/* Wider transparent hitbox for easy interaction — transparent, not invisible, so it is raycasted */}
+      {/* Wider transparent hitbox — uses opacity={0} instead of visible={false}
+          because Three.js skips raycasting on invisible meshes but still
+          raycasts fully-transparent ones, giving a larger, easier click target */}
       <mesh
         onPointerEnter={handlePointerEnter}
         onPointerLeave={handlePointerLeave}
