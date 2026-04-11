@@ -87,7 +87,9 @@ export interface ThemeConfig {
     | "warehouse"
     | "apartment"
     | "park";
-  /** Three.js scene background color */
+  /** When true, the Environment map is also used as the visible scene background (skybox) */
+  useEnvironmentBackground?: boolean;
+  /** Three.js scene background color — used when useEnvironmentBackground is false/absent */
   sceneBackground: string;
   /** App-level CSS background (gradient or color) */
   appBackground: string;
@@ -212,29 +214,30 @@ const planet: ThemeConfig = {
   /** Mars — rusty orange-red, matte dusty surface */
   player2: { color: "#c1440e", roughness: 0.75, metalness: 0.0, baseEmissiveIntensity: 0.05 },
   winColor: "#f9d71c",
-  /** Dark metallic space-station frame */
+  /** Glass board blending into space — near-fully transparent with subtle blue tint */
   boardMaterial: {
-    color: "#1a1f2e",
-    roughness: 0.4,
-    metalness: 0.8,
-    transmission: 0,
-    clearcoat: 0.6,
-    clearcoatRoughness: 0.2,
+    color: "#aabbdd",
+    roughness: 0.05,
+    metalness: 0,
+    transmission: 0.85,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
     opacity: 1.0,
   },
-  /** Brushed titanium rods — semi-transparent so planets inside are visible */
+  /** Ultra-transparent glass rods so the planets inside are clearly visible */
   rodMaterial: {
-    color: "#8899bb",
-    roughness: 0.2,
-    metalness: 0.9,
-    transmission: 0,
+    color: "#aabbdd",
+    roughness: 0.05,
+    metalness: 0,
+    transmission: 0.9,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.1,
-    opacity: 0.7,
+    clearcoatRoughness: 0.05,
+    opacity: 1.0,
   },
   gridColor1: "#2a3a5c",
   gridColor2: "#1a2440",
   environmentPreset: "night",
+  useEnvironmentBackground: true,
   sceneBackground: "#020818",
   appBackground:
     "linear-gradient(135deg, #010510 0%, #040d28 40%, #080422 70%, #010510 100%)",
