@@ -62,12 +62,14 @@ function Piece({
   return (
     <mesh position={[wx, wy, wz]} castShadow>
       <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
-      <meshStandardMaterial
+      <meshPhysicalMaterial
         color={color}
         emissive={emissiveIntensity > 0 ? color : "#000000"}
         emissiveIntensity={emissiveIntensity}
         roughness={roughness}
         metalness={mat.metalness}
+        iridescence={mat.iridescence ?? 0}
+        iridescenceIOR={mat.iridescenceIOR ?? 1.5}
       />
     </mesh>
   );
@@ -90,7 +92,7 @@ function PulsePiece({
   theme: ThemeConfig;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
-  const matRef = useRef<THREE.MeshStandardMaterial>(null);
+  const matRef = useRef<THREE.MeshPhysicalMaterial>(null);
   const [wx, wy, wz] = worldPos(x, y, z);
   const mat = player === 1 ? theme.player1 : theme.player2;
   const color = isWinning ? theme.winColor : mat.color;
@@ -107,13 +109,15 @@ function PulsePiece({
   return (
     <mesh ref={meshRef} position={[wx, wy, wz]} castShadow>
       <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
-      <meshStandardMaterial
+      <meshPhysicalMaterial
         ref={matRef}
         color={color}
         emissive={color}
         emissiveIntensity={0.3}
         roughness={isWinning ? 0.1 : mat.roughness}
         metalness={mat.metalness}
+        iridescence={mat.iridescence ?? 0}
+        iridescenceIOR={mat.iridescenceIOR ?? 1.5}
       />
     </mesh>
   );
@@ -168,12 +172,14 @@ function FallingPiece({
   return (
     <mesh ref={meshRef} position={[wx, PREVIEW_Y, wz]} castShadow>
       <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
-      <meshStandardMaterial
+      <meshPhysicalMaterial
         color={mat.color}
         emissive={mat.baseEmissiveIntensity > 0 ? mat.color : "#000000"}
         emissiveIntensity={mat.baseEmissiveIntensity}
         roughness={mat.roughness}
         metalness={mat.metalness}
+        iridescence={mat.iridescence ?? 0}
+        iridescenceIOR={mat.iridescenceIOR ?? 1.5}
       />
     </mesh>
   );

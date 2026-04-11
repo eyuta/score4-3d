@@ -6,6 +6,10 @@ export interface PieceMaterial {
   metalness: number;
   /** Base emissive glow intensity for normal pieces (not winning) */
   baseEmissiveIntensity: number;
+  /** Thin-film iridescence strength for a subtle Fresnel-like edge highlight (0 = off, 1 = max) */
+  iridescence?: number;
+  /** Index of refraction for the iridescent thin film (default 1.5) */
+  iridescenceIOR?: number;
 }
 
 /** Material for board base and rods — supports glass via transmission */
@@ -94,8 +98,10 @@ export interface ThemeConfig {
 const classic: ThemeConfig = {
   id: "classic",
   name: "Classic",
-  player1: { color: "#d4af37", roughness: 0.1, metalness: 1.0, baseEmissiveIntensity: 0 },
-  player2: { color: "#c0c0c0", roughness: 0.15, metalness: 1.0, baseEmissiveIntensity: 0 },
+  /** Gold — roughness raised from 0.1 to 0.35 to reduce mirror reflections and show sphere shape clearly */
+  player1: { color: "#d4af37", roughness: 0.35, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
+  /** Silver — roughness raised from 0.15 to 0.35; matching iridescence for matte luxury look */
+  player2: { color: "#c0c0c0", roughness: 0.35, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
   winColor: "#fbbf24",
   boardMaterial: {
     color: "#3d2b1f",
@@ -106,15 +112,15 @@ const classic: ThemeConfig = {
     clearcoatRoughness: 0.3,
     opacity: 1.0,
   },
-  /** Varnished wood rod — clearcoat gives a lacquered shine; opacity < 1 lets you see pieces inside */
+  /** Dark antique brass rod — clearly darker than gold/silver pieces so pieces stand out */
   rodMaterial: {
-    color: "#5c4033",
-    roughness: 0.35,
-    metalness: 0,
+    color: "#6B4713",
+    roughness: 0.5,
+    metalness: 0.7,
     transmission: 0,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.1,
-    opacity: 0.8,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.2,
+    opacity: 1.0,
   },
   gridColor1: "#6b4c35",
   gridColor2: "#4a3020",
@@ -124,7 +130,8 @@ const classic: ThemeConfig = {
   appTextColor: "#e2e8f0",
   bloom: { intensity: 0.2, luminanceThreshold: 0.6, luminanceSmoothing: 0.9 },
   vignette: { offset: 0.3, darkness: 0.6 },
-  ssao: { enabled: false, radius: 0.1, intensity: 30, bias: 0.5 },
+  /** SSAO enabled to add depth shadows at piece joints and rod bases for clear positional reading */
+  ssao: { enabled: true, radius: 0.12, intensity: 25, bias: 0.03 },
   lighting: {
     ambientIntensity: 0.3,
     directionalIntensity: 1.0,
