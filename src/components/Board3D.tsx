@@ -468,6 +468,7 @@ function PlanetFallingPiece({
   );
 }
 
+
 /** Planet theme — preview piece floating above the hovered column */
 function PlanetPreviewBall({ player, theme }: { player: Player; theme: ThemeConfig }) {
   const texUrl = player === 1 ? EARTH_TEXTURE_URL : MARS_TEXTURE_URL;
@@ -977,7 +978,7 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
       )}
 
       {/* Environment map for metallic piece reflections; also used as skybox for planet theme */}
-      <Environment preset={theme.environmentPreset} background={theme.useEnvironmentBackground ?? false} />
+      <Environment preset={theme.environmentPreset} background={theme.useEnvironmentBackground ?? false} environmentIntensity={theme.environmentIntensity ?? 1} />
 
       {/* Dynamic lighting based on theme */}
       <ambientLight intensity={lighting.ambientIntensity} />
@@ -1254,7 +1255,12 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
 export function Board3D({ gameState, onMove, assistMode }: Board3DProps) {
   return (
     <div style={{ width: "100%", height: "580px" }}>
-      <Canvas camera={{ position: [7, 7, 10], fov: 45 }} shadows>
+      <Canvas
+        camera={{ position: [7, 7, 10], fov: 45 }}
+        shadows
+        dpr={[1, 2]}
+        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
+      >
         <Suspense fallback={null}>
           <Board3DScene gameState={gameState} onMove={onMove} assistMode={assistMode} />
         </Suspense>
