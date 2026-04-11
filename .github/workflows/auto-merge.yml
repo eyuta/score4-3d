@@ -29,34 +29,25 @@ jobs:
             });
 
             const openPR = prs.find(
-              (pr) => pr.state === 'open' && pr.head.ref === headBranch
+              (pr) => pr.state === 'open' && pr.head.ref === headBranch && !pr.draft
             );
 
             if (!openPR) {
-              console.log('No matching open PR found for this workflow run.');
+              console.log('No matching open (non-draft) PR found for this workflow run.');
               return;
             }
 
-            console.log(`Enabling auto-merge for PR #${openPR.number}: ${openPR.title}`);
+            console.log(`Merging PR #${openPR.number}: ${openPR.title}`);
             try {
-              await github.graphql(`
-                mutation EnableAutoMerge($pullRequestId: ID!) {
-                  enablePullRequestAutoMerge(input: {
-                    pullRequestId: $pullRequestId,
-                    mergeMethod: SQUASH
-                  }) {
-                    pullRequest {
-                      number
-                      autoMergeRequest {
-                        mergeMethod
-                      }
-                    }
-                  }
-                }
-              `, { pullRequestId: openPR.node_id });
-              console.log(`Auto-merge enabled for PR #${openPR.number}.`);
+              await github.rest.pulls.merge({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: openPR.number,
+                merge_method: 'squash',
+              });
+              console.log(`PR #${openPR.number} merged successfully.`);
             } catch (error) {
               throw new Error(
-                `Failed to enable auto-merge for PR #${openPR.number}: ${error.message}`
+                `Failed to merge PR #${openPR.number}: ${error.message}`
               );
             }
