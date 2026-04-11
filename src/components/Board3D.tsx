@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
+import { ContactShadows, Environment, OrbitControls, Stars } from "@react-three/drei";
 import type React from "react";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { EffectComposer, Bloom, Vignette, SSAO } from "@react-three/postprocessing";
@@ -988,6 +988,11 @@ function Board3DScene({ gameState, onMove, assistMode }: Board3DProps) {
       {/* Scene background: environment skybox for planet theme, solid color otherwise */}
       {!theme.useEnvironmentBackground && (
         <color attach="background" args={[theme.sceneBackground]} />
+      )}
+
+      {/* Procedural starfield for space/planet theme */}
+      {theme.useStars && (
+        <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
       )}
 
       {/* Environment map for metallic piece reflections; also used as skybox for planet theme */}
