@@ -202,16 +202,15 @@ interface CameraShakeProps {
 
 function CameraShake({ trigger }: CameraShakeProps) {
   const { camera } = useThree();
-  const originRef = useRef<THREE.Vector3 | null>(null);
   const tweenRef = useRef<gsap.core.Tween | null>(null);
 
   useEffect(() => {
     if (trigger === 0) return;
     tweenRef.current?.kill();
 
-    // Capture current camera position as the baseline
-    if (!originRef.current) originRef.current = camera.position.clone();
-    const origin = originRef.current.clone();
+    // Capture current camera position as the baseline for this shake.
+    // This preserves the latest orbit/zoom state and prevents snapping back.
+    const origin = camera.position.clone();
     const obj = { t: 0 };
     tweenRef.current = gsap.to(obj, {
       t: 1,
