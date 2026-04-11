@@ -218,8 +218,6 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
 
   const { camera, raycaster, mouse } = useThree();
 
-  const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
-
   // Refs for the 16 invisible tile meshes (one per column, indexed gx * BOARD_SIZE + gy)
   const tileRefs = useRef<(THREE.Mesh | null)[]>(new Array(BOARD_SIZE * BOARD_SIZE).fill(null));
 
@@ -347,8 +345,13 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
       />
 
       {/* 16 invisible column tiles — one per (x, y) grid position.
-          Each tile is a full-height box that spans the entire column volume so it can be
-          hit by the raycaster from any camera angle (top-down AND side views).
+          Each tile is a thin horizontal box (height = LAYER_SPACING) centered at y=0.
+          Using a short tile rather than a full-height box prevents a ray aimed at a far
+          column from falsely intersecting a nearer column's tall tile first, which was the
+          root cause of hover sometimes not triggering on the correct rod.
+          A tile of height LAYER_SPACING is still detectable from any camera angle because
+          rays from above, below, or the side always enter through a side face, not just
+          the top/bottom cap.
           Hover detection uses raycaster.intersectObjects against these tiles (see useFrame above).
           Click events are handled directly per-tile, bypassing the old single overlay box. */}
       {Array.from({ length: BOARD_SIZE }, (_, gx) =>
@@ -362,7 +365,7 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
               position={[wx, 0, wz]}
               onClick={() => handleTileClick(gx, gy)}
             >
-              <boxGeometry args={[CELL_SPACING, rodHeight, CELL_SPACING]} />
+              <boxGeometry args={[CELL_SPACING, LAYER_SPACING, CELL_SPACING]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
           );
