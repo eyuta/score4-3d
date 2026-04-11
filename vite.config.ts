@@ -7,6 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig(() => {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
+  const usePollingWatch = process.platform === 'linux' && process.cwd().startsWith('/mnt/');
   const buildDate =
     `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ` +
     `${pad(now.getHours())}:${pad(now.getMinutes())}`;
@@ -14,6 +15,14 @@ export default defineConfig(() => {
   return {
   base: '/score4-3d/',
   plugins: [react(), tailwindcss()],
+  server: usePollingWatch
+    ? {
+        watch: {
+          usePolling: true,
+          interval: 100,
+        },
+      }
+    : undefined,
   define: {
     __BUILD_DATE__: JSON.stringify(buildDate),
   },
