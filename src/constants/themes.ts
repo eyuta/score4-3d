@@ -54,8 +54,7 @@ export interface ThemeConfig {
     | "lobby"
     | "warehouse"
     | "apartment"
-    | "park"
-    | "abstract";
+    | "park";
   /** Three.js scene background color */
   sceneBackground: string;
   /** App-level CSS background (gradient or color) */
