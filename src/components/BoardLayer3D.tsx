@@ -1,8 +1,9 @@
 import { useState } from "react";
-import type { CellState, Move, Player } from "../game/types";
+import { getCellState } from "../game/board";
+import type { Board, CellState, Move, Player } from "../game/types";
 
 interface BoardLayer3DProps {
-  layer: CellState[][];
+  board: Board;
   z: number;
   yOffset: number;
   currentPlayer: Player;
@@ -20,7 +21,7 @@ const PLAYER_COLORS: Record<Player, string> = {
   2: "#f87171", // red
 };
 
-const EMPTY_COLOR = "#1e293b";
+const EMPTY_COLOR = "#0c1a2e";
 const WIN_COLOR = "#fbbf24"; // amber highlight
 
 function Cell3D({
@@ -69,9 +70,9 @@ function Cell3D({
       <mesh receiveShadow>
         <boxGeometry args={[CELL_SIZE, CELL_SIZE, CELL_SIZE]} />
         <meshStandardMaterial
-          color="#334155"
+          color="#0a2040"
           transparent
-          opacity={0.4}
+          opacity={0.5}
           wireframe={false}
         />
       </mesh>
@@ -100,7 +101,7 @@ function Cell3D({
 }
 
 export function BoardLayer3D({
-  layer,
+  board,
   z,
   yOffset,
   currentPlayer,
@@ -114,9 +115,9 @@ export function BoardLayer3D({
 
   return (
     <group position={[0, yOffset, 0]}>
-      {/* Layer label plane */}
-      {layer.map((row, y) =>
-        row.map((cell, x) => {
+      {Array.from({ length: 4 }, (_, y) =>
+        Array.from({ length: 4 }, (_, x) => {
+          const cell = getCellState(board, x, y, z);
           const xPos = (x - 1.5) * CELL_SPACING;
           const zPos = (y - 1.5) * CELL_SPACING;
           const isWinning = winSet.has(`${x},${y},${z}`);
@@ -140,7 +141,7 @@ export function BoardLayer3D({
       )}
       {/* Grid frame lines */}
       <gridHelper
-        args={[CELL_SPACING * 3, 3, "#475569", "#334155"]}
+        args={[CELL_SPACING * 3, 3, "#1e4a7f", "#0a2040"]}
         position={[0, -CELL_SIZE / 2 - 0.05, 0]}
         rotation={[0, 0, 0]}
       />

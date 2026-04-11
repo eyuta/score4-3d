@@ -3,7 +3,7 @@ import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { GameState, Move, Player } from "../game/types";
-import { BOARD_SIZE, getDropZ } from "../game/board";
+import { BOARD_SIZE, getCellState, getDropZ } from "../game/board";
 
 interface Board3DProps {
   gameState: GameState;
@@ -219,9 +219,10 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
 
   return (
     <>
-      <ambientLight intensity={0.6} />
-      <directionalLight position={[10, 15, 10]} intensity={0.8} castShadow />
-      <pointLight position={[-10, -10, -10]} intensity={0.3} />
+      <ambientLight intensity={0.4} />
+      <directionalLight position={[10, 15, 10]} intensity={0.7} castShadow />
+      <pointLight position={[-10, -10, -10]} color="#06b6d4" intensity={0.5} />
+      <pointLight position={[10, -5, -5]} color="#7c3aed" intensity={0.3} />
 
       {/* 16 interactive columns — one per (x, y) grid position */}
       {Array.from({ length: BOARD_SIZE }, (_, x) =>
@@ -239,9 +240,10 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
       )}
 
       {/* Static pieces already on the board */}
-      {board.flatMap((layer, z) =>
-        layer.flatMap((row, y) =>
-          row.map((cell, x) => {
+      {Array.from({ length: BOARD_SIZE }, (_, z) =>
+        Array.from({ length: BOARD_SIZE }, (_, y) =>
+          Array.from({ length: BOARD_SIZE }, (_, x) => {
+            const cell = getCellState(board, x, y, z);
             if (cell === 0) return null;
             // Skip the cell being animated — FallingPiece renders there instead
             if (

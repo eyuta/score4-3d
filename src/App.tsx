@@ -24,80 +24,84 @@ export default function App() {
 
   return (
     <div
+      className="min-h-screen flex flex-col items-center gap-5 px-4 py-6 font-mono"
       style={{
-        minHeight: "100vh",
-        background: "linear-gradient(135deg, #020617 0%, #0f172a 100%)",
-        color: "#f8fafc",
-        fontFamily: "'Segoe UI', system-ui, sans-serif",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        padding: "24px 16px",
-        gap: 20,
+        background: "linear-gradient(135deg, #020617 0%, #040d20 50%, #020617 100%)",
+        color: "#e2e8f0",
       }}
     >
-      {/* Title */}
-      <h1
+      {/* Scanlines overlay for cyber effect */}
+      <div
+        className="pointer-events-none fixed inset-0 z-0"
         style={{
-          margin: 0,
-          fontSize: 32,
-          fontWeight: 900,
-          letterSpacing: -1,
-          background: "linear-gradient(90deg, #4ade80, #60a5fa)",
-          WebkitBackgroundClip: "text",
-          WebkitTextFillColor: "transparent",
+          background:
+            "repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px)",
         }}
-      >
-        Score4 3D
-      </h1>
-      <p style={{ margin: 0, color: "#64748b", fontSize: 14 }}>
-        4×4×4 Connect Four — get four in a row in any direction
-      </p>
-
-      {/* Game info & controls */}
-      <GameInfo
-        status={state.status}
-        currentPlayer={state.currentPlayer}
-        mode={mode}
-        difficulty={difficulty}
-        onDifficultyChange={handleDifficultyChange}
-        onModeChange={handleModeChange}
-        onReset={reset}
       />
 
-      {/* View toggle */}
-      <div style={{ display: "flex", gap: 8 }}>
-        <button
-          onClick={() => setView("3d")}
+      {/* Title */}
+      <div className="relative z-10 text-center">
+        <h1
+          className="m-0 text-4xl font-black tracking-tight"
           style={{
-            ...toggleBtnStyle,
-            background: view === "3d" ? "#3b82f6" : "#1e293b",
-            borderColor: view === "3d" ? "#3b82f6" : "#475569",
+            background: "linear-gradient(90deg, #06b6d4, #818cf8, #4ade80)",
+            WebkitBackgroundClip: "text",
+            WebkitTextFillColor: "transparent",
+            textShadow: "none",
+            filter: "drop-shadow(0 0 20px rgba(6,182,212,0.4))",
           }}
         >
-          🎲 3D View
+          SCORE4·3D
+        </h1>
+        <p className="mt-1 text-cyan-700 text-xs tracking-widest uppercase">
+          4×4×4 Connect Four — four in a row in any direction
+        </p>
+      </div>
+
+      {/* Game info & controls */}
+      <div className="relative z-10 w-full flex justify-center">
+        <GameInfo
+          status={state.status}
+          currentPlayer={state.currentPlayer}
+          mode={mode}
+          difficulty={difficulty}
+          onDifficultyChange={handleDifficultyChange}
+          onModeChange={handleModeChange}
+          onReset={reset}
+        />
+      </div>
+
+      {/* View toggle */}
+      <div className="relative z-10 flex gap-2">
+        <button
+          onClick={() => setView("3d")}
+          className={`px-4 py-1.5 rounded-lg text-sm font-bold border transition-all ${
+            view === "3d"
+              ? "bg-cyan-950 border-cyan-500 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.4)]"
+              : "bg-slate-900/60 border-slate-700 text-slate-400 hover:border-slate-500"
+          }`}
+        >
+          ◈ 3D View
         </button>
         <button
           onClick={() => setView("flat")}
-          style={{
-            ...toggleBtnStyle,
-            background: view === "flat" ? "#3b82f6" : "#1e293b",
-            borderColor: view === "flat" ? "#3b82f6" : "#475569",
-          }}
+          className={`px-4 py-1.5 rounded-lg text-sm font-bold border transition-all ${
+            view === "flat"
+              ? "bg-cyan-950 border-cyan-500 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.4)]"
+              : "bg-slate-900/60 border-slate-700 text-slate-400 hover:border-slate-500"
+          }`}
         >
-          📋 Layered View
+          ▦ Layered View
         </button>
       </div>
 
       {/* Board */}
       <div
+        className="relative z-10 w-full max-w-3xl rounded-2xl overflow-hidden border border-cyan-900/40"
         style={{
-          width: "100%",
-          maxWidth: 720,
-          background: "#0f172a",
-          borderRadius: 16,
-          border: "1px solid #334155",
-          overflow: "hidden",
+          background: "rgba(2,8,23,0.95)",
+          boxShadow:
+            "0 0 40px rgba(6,182,212,0.08), 0 0 80px rgba(6,182,212,0.04), inset 0 1px 0 rgba(6,182,212,0.06)",
         }}
       >
         {view === "3d" ? (
@@ -108,34 +112,26 @@ export default function App() {
       </div>
 
       {/* Legend */}
-      <div style={{ display: "flex", gap: 20, fontSize: 13, color: "#94a3b8" }}>
+      <div className="relative z-10 flex gap-6 text-xs text-slate-500">
         <span>
-          <span style={{ color: "#4ade80", fontWeight: "bold" }}>●</span> Player 1
+          <span className="text-emerald-400 font-bold">●</span>{" "}
+          <span className="text-slate-400">Player 1</span>
         </span>
         <span>
-          <span style={{ color: "#f87171", fontWeight: "bold" }}>●</span> Player 2
+          <span className="text-rose-400 font-bold">●</span>{" "}
+          <span className="text-slate-400">Player 2</span>
         </span>
         <span>
-          <span style={{ color: "#fbbf24", fontWeight: "bold" }}>●</span> Winning
+          <span className="text-amber-400 font-bold">●</span>{" "}
+          <span className="text-slate-400">Winning</span>
         </span>
       </div>
 
       {view === "3d" && (
-        <p style={{ margin: 0, color: "#475569", fontSize: 12 }}>
-          Drag to rotate • Scroll to zoom • Hover a column to preview • Click a column to drop your piece
+        <p className="relative z-10 text-slate-600 text-xs tracking-wide">
+          Drag to rotate · Scroll to zoom · Hover a column to preview · Click a column to drop your piece
         </p>
       )}
     </div>
   );
 }
-
-const toggleBtnStyle: React.CSSProperties = {
-  color: "#f8fafc",
-  border: "1px solid",
-  borderRadius: 8,
-  padding: "6px 14px",
-  fontSize: 13,
-  cursor: "pointer",
-  fontWeight: "bold",
-  transition: "background 0.15s",
-};

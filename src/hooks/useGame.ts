@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer } from "react";
-import { applyMove, createBoard, isBoardFull } from "../game/board";
+import { applyMove, createBoard, isEmpty, isBoardFull } from "../game/board";
 import { checkWin } from "../game/winChecker";
 import { getBestMove } from "../ai/minimax";
 import type {
@@ -37,7 +37,7 @@ function reducer(state: GameState, action: Action): GameState {
     if (state.status !== "playing") return state;
 
     const { move } = action;
-    if (state.board[move.z][move.y][move.x] !== 0) return state;
+    if (!isEmpty(state.board, move.x, move.y, move.z)) return state;
 
     const newBoard = applyMove(state.board, move, state.currentPlayer);
     const winLine = checkWin(newBoard, state.currentPlayer);
