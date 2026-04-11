@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, Bloom, Vignette } from "@react-three/postprocessing";
 import gsap from "gsap";
 import * as THREE from "three";
@@ -137,52 +137,23 @@ function FallingPiece({
   );
 }
 
-/** Interactive column: a transparent rod that the player hovers and clicks to drop a piece */
+/** Interactive column: visual rod + hover highlight driven by scene-level ray detection */
 function Column({
   x,
   y,
-  board,
   currentPlayer,
-  onColumnClick,
-  isPlaying,
   isHovered,
-  onHoverEnter,
-  onHoverLeave,
 }: {
   x: number;
   y: number;
-  board: GameState["board"];
   currentPlayer: Player;
-  onColumnClick: (x: number, y: number, z: number) => void;
-  isPlaying: boolean;
   isHovered: boolean;
-  onHoverEnter: (x: number, y: number) => void;
-  onHoverLeave: () => void;
 }) {
-  const dropZ = getDropZ(board, x, y);
-  const canDrop = isPlaying && dropZ !== -1;
-
   const wx = (x - 1.5) * CELL_SPACING;
   const wz = (y - 1.5) * CELL_SPACING;
   // Rod spans from just below layer 0 to just above layer 3
   const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
   const color = PLAYER_COLORS[currentPlayer];
-  const hovered = isHovered && canDrop;
-
-  const handlePointerEnter = useCallback(() => {
-    if (!canDrop) return;
-    onHoverEnter(x, y);
-    document.body.style.cursor = "pointer";
-  }, [canDrop, onHoverEnter, x, y]);
-
-  const handlePointerLeave = useCallback(() => {
-    onHoverLeave();
-    document.body.style.cursor = "auto";
-  }, [onHoverLeave]);
-
-  const handleClick = useCallback(() => {
-    if (canDrop) onColumnClick(x, y, dropZ);
-  }, [canDrop, onColumnClick, x, y, dropZ]);
 
   return (
     <group position={[wx, 0, wz]}>
@@ -190,30 +161,19 @@ function Column({
       <mesh>
         <cylinderGeometry args={[ROD_RADIUS, ROD_RADIUS, rodHeight, 16]} />
         <meshPhysicalMaterial
-          color={hovered ? color : "#5c4033"}
-          emissive={hovered ? color : "#000000"}
-          emissiveIntensity={hovered ? 0.2 : 0}
+          color={isHovered ? color : "#5c4033"}
+          emissive={isHovered ? color : "#000000"}
+          emissiveIntensity={isHovered ? 0.2 : 0}
           roughness={0.35}
           metalness={0}
           clearcoat={1.0}
           clearcoatRoughness={0.1}
           transparent
-          opacity={hovered ? 0.95 : 0.8}
+          opacity={isHovered ? 0.95 : 0.8}
         />
       </mesh>
-      {/* Wider transparent hitbox — uses opacity={0} instead of visible={false}
-          because Three.js skips raycasting on invisible meshes but still
-          raycasts fully-transparent ones, giving a larger, easier click target */}
-      <mesh
-        onPointerEnter={handlePointerEnter}
-        onPointerLeave={handlePointerLeave}
-        onClick={handleClick}
-      >
-        <cylinderGeometry args={[0.7, 0.7, rodHeight, 8]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
       {/* Preview piece floating above the column on hover */}
-      {hovered && canDrop && (
+      {isHovered && (
         <mesh position={[0, PREVIEW_Y, 0]}>
           <sphereGeometry args={[BALL_RADIUS, 32, 32]} />
           <meshStandardMaterial
@@ -249,13 +209,98 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
 
   const [hoveredColumn, setHoveredColumn] = useState<{ x: number; y: number } | null>(null);
 
-  const handleHoverEnter = useCallback((x: number, y: number) => {
-    setHoveredColumn({ x, y });
-  }, []);
+  // Keep a ref in sync so useFrame can read without stale closure
+  const hoveredColumnRef = useRef<{ x: number; y: number } | null>(null);
+  const boardRef = useRef(board);
+  const isPlayingRef = useRef(isPlaying);
+  useEffect(() => { boardRef.current = board; }, [board]);
+  useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
 
-  const handleHoverLeave = useCallback(() => {
-    setHoveredColumn(null);
-  }, []);
+  const { camera, raycaster, mouse } = useThree();
+
+  const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
+  const rodBottom = -(1.5 * LAYER_SPACING) - BALL_RADIUS;
+  const rodTop = (BOARD_SIZE - 1.5) * LAYER_SPACING + BALL_RADIUS;
+  // Each column "owns" a cell that is CELL_SPACING wide; half-width is the hover radius
+  const HOVER_RADIUS = CELL_SPACING / 2; // 0.9
+
+  // Per-frame custom hover: find the column whose vertical axis is nearest to the mouse ray.
+  // This replaces per-mesh hitbox cylinders, which caused outer columns to occlude inner ones
+  // when the camera was at a shallow (side) angle.
+  useFrame(() => {
+    if (!isPlayingRef.current) {
+      if (hoveredColumnRef.current !== null) {
+        hoveredColumnRef.current = null;
+        setHoveredColumn(null);
+        document.body.style.cursor = "auto";
+      }
+      return;
+    }
+
+    raycaster.setFromCamera(mouse, camera);
+    const ray = raycaster.ray;
+
+    let minDist = Infinity;
+    let bestCol: { x: number; y: number } | null = null;
+
+    for (let gx = 0; gx < BOARD_SIZE; gx++) {
+      for (let gy = 0; gy < BOARD_SIZE; gy++) {
+        const wx = (gx - 1.5) * CELL_SPACING;
+        const wz = (gy - 1.5) * CELL_SPACING;
+
+        // Find the closest approach between the ray and the vertical axis of this column.
+        // The vertical axis is the line (wx, t, wz) for all t.
+        // Project the ray onto the XZ plane: minimize distance in XZ.
+        const a = ray.origin.x - wx;
+        const b = ray.direction.x;
+        const c = ray.origin.z - wz;
+        const d = ray.direction.z;
+        const denom = b * b + d * d;
+
+        let closestX: number, closestZ: number;
+        if (denom < 1e-6) {
+          // Ray is nearly vertical — closest XZ point is the ray origin
+          closestX = ray.origin.x;
+          closestZ = ray.origin.z;
+        } else {
+          const s = -(a * b + c * d) / denom;
+          if (s < 0) continue; // intersection is behind the camera
+          // Only consider intersection within or just above/below rod height
+          const closestY = ray.origin.y + s * ray.direction.y;
+          if (closestY < rodBottom - 1 || closestY > rodTop + 2) continue;
+          closestX = ray.origin.x + s * b;
+          closestZ = ray.origin.z + s * d;
+        }
+
+        const dist = Math.sqrt(
+          (closestX - wx) * (closestX - wx) +
+          (closestZ - wz) * (closestZ - wz)
+        );
+
+        if (dist < HOVER_RADIUS && dist < minDist) {
+          minDist = dist;
+          bestCol = { x: gx, y: gy };
+        }
+      }
+    }
+
+    // Disallow hover on full columns
+    if (bestCol !== null && getDropZ(boardRef.current, bestCol.x, bestCol.y) === -1) {
+      bestCol = null;
+    }
+
+    const prev = hoveredColumnRef.current;
+    const changed =
+      (prev === null) !== (bestCol === null) ||
+      prev?.x !== bestCol?.x ||
+      prev?.y !== bestCol?.y;
+
+    if (changed) {
+      hoveredColumnRef.current = bestCol;
+      setHoveredColumn(bestCol);
+      document.body.style.cursor = bestCol ? "pointer" : "auto";
+    }
+  });
 
   const winSet = new Set(
     (winningLine ?? []).map(([wx, wy, wz]) => `${wx},${wy},${wz}`)
@@ -268,6 +313,16 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
     },
     [currentPlayer, onMove]
   );
+
+  // Single overlay box captures click events for the whole board.
+  // On click we use the currently hovered column (computed by useFrame above).
+  const boardXZSize = CELL_SPACING * 3 + BOARD_PADDING;
+  const handleOverlayClick = useCallback(() => {
+    const col = hoveredColumnRef.current;
+    if (!col) return;
+    const dropZ = getDropZ(boardRef.current, col.x, col.y);
+    if (dropZ !== -1) handleColumnClick(col.x, col.y, dropZ);
+  }, [handleColumnClick]);
 
   return (
     <>
@@ -321,20 +376,28 @@ function Board3DScene({ gameState, onMove }: Board3DProps) {
         scale={10}
       />
 
-      {/* 16 interactive columns — one per (x, y) grid position */}
+      {/* Single transparent overlay box covering the full board volume.
+          Captures click events from any direction (top, sides, front, back).
+          Hover is handled by useFrame above via ray-to-axis math, so this
+          box does NOT need onPointerMove / onPointerEnter. */}
+      <mesh position={[0, 0, 0]} onClick={handleOverlayClick}>
+        <boxGeometry args={[boardXZSize, rodHeight, boardXZSize]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+
+      {/* 16 visual columns — one per (x, y) grid position */}
       {Array.from({ length: BOARD_SIZE }, (_, x) =>
         Array.from({ length: BOARD_SIZE }, (_, y) => (
           <Column
             key={`col-${x}-${y}`}
             x={x}
             y={y}
-            board={board}
             currentPlayer={currentPlayer}
-            onColumnClick={handleColumnClick}
-            isPlaying={isPlaying}
-            isHovered={hoveredColumn?.x === x && hoveredColumn?.y === y}
-            onHoverEnter={handleHoverEnter}
-            onHoverLeave={handleHoverLeave}
+            isHovered={
+              isPlaying &&
+              hoveredColumn?.x === x &&
+              hoveredColumn?.y === y
+            }
           />
         ))
       )}
