@@ -32,8 +32,8 @@ const BOARD_PADDING = 1.2;
 const BOARD_Y_OFFSET = 0.15; // gap between rods bottom and board top
 
 /** Planet theme texture paths (served from public/textures/planets/) */
-const EARTH_TEXTURE_URL = "/textures/planets/earth_atmos_2048.jpg";
-const MARS_TEXTURE_URL = "/textures/planets/mars_1k_color.jpg";
+const EARTH_TEXTURE_URL = `${import.meta.env.BASE_URL}textures/planets/earth_atmos_2048.jpg`;
+const MARS_TEXTURE_URL = `${import.meta.env.BASE_URL}textures/planets/mars_1k_color.jpg`;
 
 /** World-space position for board cell [z][y][x] */
 function worldPos(x: number, y: number, z: number): [number, number, number] {
