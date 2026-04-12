@@ -23,8 +23,6 @@ const CELL_SPACING = 1.8;
 const LAYER_SPACING = 1.6;
 const BALL_RADIUS = 0.55;
 const ROD_RADIUS = 0.15;
-const STACK_GAP = LAYER_SPACING - BALL_RADIUS * 2;
-const STACK_COLLISION_CLEARANCE = 0.02;
 
 // y position of each layer's center: (z - 1.5) * LAYER_SPACING
 // Preview ball sits just above the rod tip (rod top + 1 ball diameter + small gap)
@@ -256,8 +254,9 @@ function createRodPatternTexture(theme: RodPatternTheme): THREE.CanvasTexture {
 }
 
 /**
- * Generates a moon regolith-like texture for planet rods.
- * Keeps tones neutral and dusty so rods blend with a lunar environment.
+ * Generates a stellar nebula-like texture for planet rods.
+ * Features smooth vertical color gradient (warm top → cool bottom) with complex layered turbulence.
+ * Avoids hard segment boundaries for natural appearance.
  */
 function createPlanetRodTexture(): THREE.CanvasTexture {
   const W = 512, H = 1024;
@@ -306,7 +305,7 @@ function createPlanetRodTexture(): THREE.CanvasTexture {
       const u = px / W;
       const v = py / H;
 
-      // Multi-scale turbulence to create dusty mineral variation
+      // Multi-scale turbulence to create complex flowing patterns
       const angle = u * Math.PI * 2;
       const ringX = Math.cos(angle) * 1.8;
       const ringY = Math.sin(angle) * 1.8;
@@ -314,48 +313,74 @@ function createPlanetRodTexture(): THREE.CanvasTexture {
       const flowX = ringX + v * 3.2;
       const flowY = ringY - v * 2.1 + Math.sin(u * Math.PI) * 1.2;
 
-      // Domain warping for organic regolith clusters
+      // Domain warping for organic turbulence
       const warp1 = fbm(flowX * 1.6 + 5.3, flowY * 1.6 - 2.9, 5) - 0.5;
       const warp2 = fbm(flowX * 2.1 - 3.7, flowY * 2.1 + 4.2, 4) - 0.5;
       const nx = flowX + warp1 * 2.8 + warp2 * 0.9;
       const ny = flowY + warp1 * 1.5 - warp2 * 2.2;
 
-      // Multi-octave mineral layers
+      // Multi-octave cloud patterns for depth
       const coarse = fbm(nx * 1.8 + 1.4, ny * 1.8 - 0.7, 5);
       const medium = fbm(nx * 3.2 - 2.1, ny * 3.2 + 3.0, 6);
       const fine = fbm(nx * 6.4 + 2.2, ny * 6.4 - 1.5, 4);
 
       const turbulence = coarse * 0.5 + medium * 0.35 + fine * 0.15;
+      
+      // Energy cores and filaments
+      const ridge = Math.max(0, 1 - Math.abs(coarse - 0.5) * 2.2);
+      const filament = Math.max(0, Math.pow(Math.max(0, 1 - Math.abs(medium - 0.48) * 3.8), 1.4));
+      
+      // Intensity distribution (brightest at core, darker edges)
+      const edgeFalloff = 1 - Math.pow(Math.abs(u - 0.5) * 2, 1.2) * 0.15;
+      const intensity = Math.max(0, Math.min(1, turbulence * 0.65 + ridge * 0.25 + filament * 0.1)) * edgeFalloff;
 
-      // Grain ridges plus tiny pits similar to weathered dust.
-      const ridge = Math.max(0, 1 - Math.abs(coarse - 0.5) * 2.35);
-      const pitMask = Math.pow(1 - Math.max(0, 1 - Math.abs(fine - 0.35) * 7.5), 1.3);
-      const edgeFalloff = 1 - Math.pow(Math.abs(u - 0.5) * 2, 1.2) * 0.1;
-      const intensity = Math.max(0, Math.min(1, turbulence * 0.68 + ridge * 0.22 - pitMask * 0.12)) * edgeFalloff;
+      // Smooth vertical gradient: warm (top, v=1) → cool (bottom, v=0)
+      // Using smootherstep for natural color transition
+      const gradT = Math.pow(v * (2 - v), 0.85); // smooth curve peaking at v=1
 
-      // Continuous vertical blend to avoid a visible split around the rod center.
-      const gradT = smooth(v);
-      const topDust = [196, 186, 172];
-      const deepDust = [104, 106, 111];
-      const rBase = Math.round(lerp(deepDust[0], topDust[0], gradT));
-      const gBase = Math.round(lerp(deepDust[1], topDust[1], gradT));
-      const bBase = Math.round(lerp(deepDust[2], topDust[2], gradT));
+      // Warm top colors (yellow-orange)
+      const warmTop = [255, 200, 100];
+      // Transition purple
+      const transPurple = [200, 130, 200];
+      // Cool bottom (deep blue)
+      const coolBottom = [50, 80, 180];
 
-      // Keep dynamic range restrained to avoid glossy neon look.
-      const finalGain = 0.56 + intensity * 0.36;
+      let r = 0, g = 0, b = 0;
+      
+      if (gradT > 0.6) {
+        // Top zone: warm
+        const mix = (gradT - 0.6) / 0.4;
+        r = Math.round(warmTop[0] * (1 - mix * 0.3));
+        g = Math.round(warmTop[1] * (1 - mix * 0.2));
+        b = Math.round(warmTop[2] * (1 + mix * 0.5));
+      } else if (gradT > 0.3) {
+        // Mid zone: purple transition
+        const mix = (gradT - 0.3) / 0.3;
+        r = Math.round(warmTop[0] * (1 - mix) + transPurple[0] * mix);
+        g = Math.round(warmTop[1] * (1 - mix) + transPurple[1] * mix);
+        b = Math.round(warmTop[2] * (1 - mix) + transPurple[2] * mix);
+      } else {
+        // Bottom zone: cool
+        const mix = gradT / 0.3;
+        r = Math.round(coolBottom[0] * (1 - mix) + transPurple[0] * mix);
+        g = Math.round(coolBottom[1] * (1 - mix) + transPurple[1] * mix);
+        b = Math.round(coolBottom[2] * (1 - mix) + transPurple[2] * mix);
+      }
+
+      // Apply intensity modulation for nebula texture variation
+      const finalGain = 0.5 + intensity * 0.5;
       const i = (py * W + px) * 4;
-      d[i] = Math.max(0, Math.min(255, Math.round(rBase * finalGain)));
-      d[i + 1] = Math.max(0, Math.min(255, Math.round(gBase * finalGain)));
-      d[i + 2] = Math.max(0, Math.min(255, Math.round(bBase * finalGain)));
+      d[i] = Math.max(0, Math.min(255, Math.round(r * finalGain)));
+      d[i + 1] = Math.max(0, Math.min(255, Math.round(g * finalGain)));
+      d[i + 2] = Math.max(0, Math.min(255, Math.round(b * finalGain)));
       d[i + 3] = 255;
     }
   }
 
   ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.repeat.set(1.0, 1.0);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1.0, 2.0);
   tex.anisotropy = 16;
   return tex;
 }
@@ -727,83 +752,20 @@ function FallingPiece({
   useEffect(() => {
     if (!meshRef.current) return;
     const obj = { y: PREVIEW_Y };
-    const layerBlend = THREE.MathUtils.clamp(z / (BOARD_SIZE - 1), 0, 1);
-    const layerBounceScale = THREE.MathUtils.lerp(0.8, 1.0, layerBlend);
-    const dropDistance = Math.max(0, PREVIEW_Y - wyTarget);
-    const dropBlend = THREE.MathUtils.clamp(dropDistance / (LAYER_SPACING * (BOARD_SIZE - 1)), 0, 1);
-    const bounceHeight =
-      z === 0 ? 0 : Math.min(0.2, BALL_RADIUS * 0.34) * layerBounceScale;
-    const collisionDip =
-      z === 0
-        ? 0
-        : Math.max(0, Math.min(STACK_GAP - STACK_COLLISION_CLEARANCE, STACK_GAP * 0.92)) * layerBounceScale;
-    const fallDuration = z === 0 ? 0.66 : THREE.MathUtils.lerp(0.62, 0.78, dropBlend);
-    const updateY = () => {
-      if (meshRef.current) {
-        meshRef.current.position.y = obj.y;
-      }
-    };
-
-    const tween = gsap.timeline();
-    tween.to(obj, {
+    const tween = gsap.to(obj, {
       y: wyTarget,
-      duration: fallDuration,
-      ease: "power2.in",
-      onUpdate: updateY,
+      duration: 0.7,
+      ease: z === 0 ? "power2.out" : "elastic.out(1, 0.75)",
+      onUpdate: () => {
+        if (meshRef.current) {
+          meshRef.current.position.y = obj.y;
+        }
+      },
       onComplete: () => {
         onLandRef.current?.();
+        onDoneRef.current();
       },
     });
-
-    if (collisionDip > 0) {
-      tween.to(obj, {
-        y: wyTarget - collisionDip,
-        duration: 0.09,
-        ease: "power2.out",
-        onUpdate: updateY,
-      });
-    }
-
-    if (bounceHeight > 0) {
-      tween
-        .to(obj, {
-          y: wyTarget + bounceHeight,
-          duration: 0.22,
-          ease: "sine.out",
-          onUpdate: updateY,
-        })
-        .to(obj, {
-          y: wyTarget - collisionDip * 0.35,
-          duration: 0.2,
-          ease: "sine.inOut",
-          onUpdate: updateY,
-        })
-        .to(obj, {
-          y: wyTarget + bounceHeight * 0.22,
-          duration: 0.16,
-          ease: "sine.out",
-          onUpdate: updateY,
-        })
-        .to(obj, {
-          y: wyTarget,
-          duration: 0.2,
-          ease: "sine.inOut",
-          onUpdate: updateY,
-          onComplete: () => {
-            onDoneRef.current();
-          },
-        });
-    } else {
-      tween.to(obj, {
-        y: wyTarget,
-        duration: 0,
-        onUpdate: updateY,
-        onComplete: () => {
-          onDoneRef.current();
-        },
-      });
-    }
-
     return () => {
       tween.kill();
     };
@@ -941,80 +903,19 @@ function PlanetFallingPiece({
   useEffect(() => {
     if (!meshRef.current) return;
     const obj = { y: PREVIEW_Y };
-    const layerBlend = THREE.MathUtils.clamp(z / (BOARD_SIZE - 1), 0, 1);
-    const layerBounceScale = THREE.MathUtils.lerp(0.8, 1.0, layerBlend);
-    const dropDistance = Math.max(0, PREVIEW_Y - wyTarget);
-    const dropBlend = THREE.MathUtils.clamp(dropDistance / (LAYER_SPACING * (BOARD_SIZE - 1)), 0, 1);
-    const bounceHeight =
-      z === 0 ? 0 : Math.min(0.2, BALL_RADIUS * 0.34) * layerBounceScale;
-    const collisionDip =
-      z === 0
-        ? 0
-        : Math.max(0, Math.min(STACK_GAP - STACK_COLLISION_CLEARANCE, STACK_GAP * 0.92)) * layerBounceScale;
-    const fallDuration = z === 0 ? 1.02 : THREE.MathUtils.lerp(0.94, 1.1, dropBlend);
-    const updateY = () => {
-      if (meshRef.current) {
-        meshRef.current.position.y = obj.y;
-      }
-    };
-
-    const tween = gsap.timeline();
-    tween.to(obj, {
+    const tween = gsap.to(obj, {
       y: wyTarget,
-      duration: fallDuration,
-      ease: "power2.in",
-      onUpdate: updateY,
+      duration: 1.2,
+      ease: z === 0 ? "power2.out" : "elastic.out(1, 0.5)",
+      onUpdate: () => {
+        if (meshRef.current) {
+          meshRef.current.position.y = obj.y;
+        }
+      },
+      onComplete: () => {
+        onDoneRef.current();
+      },
     });
-
-    if (collisionDip > 0) {
-      tween.to(obj, {
-        y: wyTarget - collisionDip,
-        duration: 0.11,
-        ease: "power2.out",
-        onUpdate: updateY,
-      });
-    }
-
-    if (bounceHeight > 0) {
-      tween
-        .to(obj, {
-          y: wyTarget + bounceHeight,
-          duration: 0.24,
-          ease: "sine.out",
-          onUpdate: updateY,
-        })
-        .to(obj, {
-          y: wyTarget - collisionDip * 0.35,
-          duration: 0.21,
-          ease: "sine.inOut",
-          onUpdate: updateY,
-        })
-        .to(obj, {
-          y: wyTarget + bounceHeight * 0.22,
-          duration: 0.17,
-          ease: "sine.out",
-          onUpdate: updateY,
-        })
-        .to(obj, {
-          y: wyTarget,
-          duration: 0.21,
-          ease: "sine.inOut",
-          onUpdate: updateY,
-          onComplete: () => {
-            onDoneRef.current();
-          },
-        });
-    } else {
-      tween.to(obj, {
-        y: wyTarget,
-        duration: 0,
-        onUpdate: updateY,
-        onComplete: () => {
-          onDoneRef.current();
-        },
-      });
-    }
-
     return () => {
       tween.kill();
     };
@@ -1104,8 +1005,8 @@ function Column({
   const cyberMix = ((x * 11 + y * 7) % 9) / 8;
   const cyberRodTint = new THREE.Color("#5f72ff").lerp(new THREE.Color("#ffd27a"), cyberMix).getStyle();
   const cyberCoreColor = new THREE.Color("#8eb0ff").lerp(new THREE.Color("#ffe1a5"), Math.min(1, cyberMix + 0.18)).getStyle();
-  const planetGlowColor = "#9f988b";
-  const planetCoreColor = "#8a8478";
+  const planetGlowColor = "#7db9ff";
+  const planetCoreColor = "#9bd5ff";
   // Base pad sits just above the board top (rod bottom = -rodHeight/2)
   const basePadY = -rodHeight / 2 + 0.03;
 
@@ -1133,7 +1034,7 @@ function Column({
                   ? planetRodTexture ?? undefined
                 : undefined
           }
-          bumpScale={isClassicWoodRod ? 0.008 : hasPatternRod ? 0.012 : hasPlanetRodTexture ? 0.012 : 0}
+          bumpScale={isClassicWoodRod ? 0.008 : hasPatternRod ? 0.012 : hasPlanetRodTexture ? 0.004 : 0}
           reflectivity={isClassicWoodRod ? 0 : 0.5}
           envMapIntensity={isClassicWoodRod ? 0 : 1}
           color={
@@ -1142,9 +1043,9 @@ function Column({
               : hasPatternRod
                 ? (isHovered ? "#fbe8ff" : cyberRodTint)
                 : hasPlanetRodTexture
-                  ? (isHovered ? "#d8cfbd" : "#9e9685")
+                  ? (isHovered ? "#d8ebff" : "#f3f9ff")
               : isPlanet
-                ? (isHovered ? "#cdc4b1" : theme.rodMaterial.color)
+                ? (isHovered ? "#c8e5ff" : theme.rodMaterial.color)
                 : (isHovered ? color : theme.rodMaterial.color)
           }
           emissive={
@@ -1154,7 +1055,7 @@ function Column({
           }
           emissiveIntensity={
             isHovered
-              ? (isClassicWoodRod ? 0 : (isCyber ? 0.72 : isPlanet ? 0.14 : 0.2))
+              ? (isClassicWoodRod ? 0 : (isCyber ? 0.72 : isPlanet ? 0.34 : 0.2))
               : (theme.rodMaterial.emissiveIntensity ?? 0)
           }
           roughness={isClassicWoodRod ? Math.max(0.74, theme.rodMaterial.roughness) : theme.rodMaterial.roughness}
@@ -1168,11 +1069,7 @@ function Column({
           iridescenceIOR={isCyber ? 1.25 : 1.5}
           iridescenceThicknessRange={isCyber ? [120, 680] : [100, 400]}
           transparent={theme.rodMaterial.transmission > 0 || theme.rodMaterial.opacity < 1}
-          opacity={
-            isHovered
-              ? Math.min(theme.rodMaterial.opacity + (isPlanet ? 0.24 : 0.15), 1)
-              : theme.rodMaterial.opacity
-          }
+          opacity={isHovered ? Math.min(theme.rodMaterial.opacity + 0.15, 1) : theme.rodMaterial.opacity}
         />
       </mesh>
       {isCyber && (
@@ -1201,11 +1098,11 @@ function Column({
             <meshStandardMaterial
               color={planetCoreColor}
               emissive={planetCoreColor}
-              emissiveIntensity={isHovered ? 0.22 : 0.06}
+              emissiveIntensity={isHovered ? 0.72 : 0.5}
               roughness={0.2}
               metalness={0.05}
               transparent
-              opacity={isHovered ? 0.16 : 0.1}
+              opacity={0.26}
               depthWrite={false}
             />
           </mesh>
@@ -1214,11 +1111,11 @@ function Column({
             <meshStandardMaterial
               color={planetGlowColor}
               emissive={planetGlowColor}
-              emissiveIntensity={isHovered ? 0.12 : 0.03}
+              emissiveIntensity={isHovered ? 0.26 : 0.15}
               roughness={0.45}
               metalness={0.02}
               transparent
-              opacity={isHovered ? 0.06 : 0.03}
+              opacity={0.08}
               depthWrite={false}
               side={THREE.DoubleSide}
             />
@@ -1228,13 +1125,13 @@ function Column({
             <mesh key={`planet-cap-${idx}`} position={[0, dir * rodHeight * 0.487, 0]}>
               <sphereGeometry args={[ROD_RADIUS * 0.52, 16, 16]} />
               <meshStandardMaterial
-                color="#9f998d"
-                emissive="#6e685c"
-                emissiveIntensity={isHovered ? 0.14 : 0.03}
-                roughness={0.6}
+                color="#b9ddff"
+                emissive="#9ccfff"
+                emissiveIntensity={isHovered ? 0.42 : 0.24}
+                roughness={0.25}
                 metalness={0.05}
                 transparent
-                opacity={isHovered ? 0.3 : 0.22}
+                opacity={0.55}
                 depthWrite={false}
               />
             </mesh>
@@ -1291,14 +1188,6 @@ interface LastPlacedPieceState {
   y: number;
   z: number;
   player: Player;
-}
-
-function isRenderedPieceInBoard(
-  board: GameState["board"],
-  piece: Pick<FallingPieceState, "x" | "y" | "z" | "player"> | null
-): boolean {
-  if (!piece) return false;
-  return getCellState(board, piece.x, piece.y, piece.z) === piece.player;
 }
 
 /** Piece in a reach line — blinks faster to draw attention */
@@ -1558,17 +1447,6 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
   useEffect(() => { selectedColumnRef.current = selectedColumn; }, [selectedColumn]);
   useLayoutEffect(() => { renderedHoveredColumnRef.current = hoveredColumn; }, [hoveredColumn]);
 
-  // Keep transient animation/pulse state synced to the authoritative board.
-  // This prevents ghost balls after undo, including undo right after a winning move.
-  useLayoutEffect(() => {
-    if (fallingPiece && !isRenderedPieceInBoard(board, fallingPiece)) {
-      setFallingPiece((current) => (current?.id === fallingPiece.id ? null : current));
-    }
-    if (lastPlacedPiece && !isRenderedPieceInBoard(board, lastPlacedPiece)) {
-      setLastPlacedPiece(null);
-    }
-  }, [board, fallingPiece, lastPlacedPiece]);
-
   useEffect(() => {
     if (isPlaying && !isAiTurn) return;
     selectedColumnRef.current = null;
@@ -1827,7 +1705,7 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
   //  • 1st tap on column  → select + preview (semi-transparent)
   //  • 2nd tap same column → confirm and place piece
   //  • tap different column → move selection preview
-  //  • 2-finger swipe/pinch → camera control via OrbitControls
+  //  • 1-finger drag / pinch / 2-finger swipe → camera control via OrbitControls
   //
   // Strategy: listen in the *capture* phase so our handler runs before OrbitControls'
   // bubble-phase listeners. Setting enabled=false there prevents OrbitControls from
@@ -1841,16 +1719,13 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
 
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length === 1) {
-        // Single finger: tap-to-select/confirm mode.
+        // Single finger: keep OrbitControls active, only detect tap on touchend.
         const t = e.touches[0];
         touchStartPos = { x: t.clientX, y: t.clientY };
         touchMoved = false;
-        suppressClickAfterTouchRef.current = true;
-        if (orbitControlsRef.current) orbitControlsRef.current.enabled = false;
       } else {
         touchStartPos = null;
         touchMoved = false;
-        if (orbitControlsRef.current) orbitControlsRef.current.enabled = true;
       }
     };
 
@@ -1868,11 +1743,8 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
       if (e.touches.length > 0) {
         touchStartPos = null;
         touchMoved = false;
-        if (orbitControlsRef.current) orbitControlsRef.current.enabled = true;
         return;
       }
-
-      if (orbitControlsRef.current) orbitControlsRef.current.enabled = true;
 
       const endedTouch = e.changedTouches[0];
       const isTap = Boolean(touchStartPos) && !touchMoved;
@@ -1884,6 +1756,9 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
 
       const col = pickColumnFromClient(endedTouch.clientX, endedTouch.clientY);
       if (!col) return;
+      // Block the synthetic click generated after touchend from triggering
+      // the desktop click handler and placing unintentionally.
+      suppressClickAfterTouchRef.current = true;
 
       const dropZ = getDropZ(boardRef.current, col.x, col.y);
       if (dropZ === -1) return;
@@ -1905,7 +1780,6 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
     const onTouchCancel = () => {
       touchStartPos = null;
       touchMoved = false;
-      if (orbitControlsRef.current) orbitControlsRef.current.enabled = true;
     };
 
     // Capture phase ensures we run before OrbitControls' bubble-phase handlers.
@@ -1938,59 +1812,7 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
     if (dropZ !== -1) handleColumnClick(col.x, col.y, dropZ);
   }, [handleColumnClick]);
 
-  // Handle desktop clicks directly on the canvas so we do not need a hidden
-  // scene mesh that can interfere with post-processing in classic mode.
-  useEffect(() => {
-    const canvas = gl.domElement;
-    const onClick = () => {
-      handleBoardClick();
-    };
-    canvas.addEventListener("click", onClick);
-    return () => {
-      canvas.removeEventListener("click", onClick);
-    };
-  }, [gl, handleBoardClick]);
-
   const { theme } = useTheme();
-  const handleFallingPieceLand = useCallback(
-    (piece: FallingPieceState) => {
-      if (!isRenderedPieceInBoard(boardRef.current, piece)) return;
-
-      playLand();
-      setShakeTrigger((n) => n + 1);
-      const [wx, wy, wz] = worldPos(piece.x, piece.y, piece.z);
-      const mat = piece.player === 1 ? theme.player1 : theme.player2;
-      setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
-    },
-    [playLand, theme.player1, theme.player2]
-  );
-
-  const handleFallingPieceDone = useCallback(
-    (piece: FallingPieceState) => {
-      const pieceStillExists = isRenderedPieceInBoard(boardRef.current, piece);
-
-      if (pieceStillExists) {
-        if (theme.id === "planet") {
-          playLand();
-          setShakeTrigger((n) => n + 1);
-          const [wx, wy, wz] = worldPos(piece.x, piece.y, piece.z);
-          const mat = piece.player === 1 ? theme.player1 : theme.player2;
-          setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
-        }
-
-        setLastPlacedPiece({
-          x: piece.x,
-          y: piece.y,
-          z: piece.z,
-          player: piece.player,
-        });
-      }
-
-      setFallingPiece((current) => (current?.id === piece.id ? null : current));
-    },
-    [playLand, theme.id, theme.player1, theme.player2]
-  );
-
   const { lighting, bloom, vignette, ssao } = theme;
   const boardTopY = -(1.5 * LAYER_SPACING) - BALL_RADIUS;
   const boardThickness = theme.id === "classic" ? CLASSIC_CAP_THICKNESS : BOARD_THICKNESS;
@@ -2304,6 +2126,14 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
         scale={theme.id === "planet" ? 17.5 : 10}
       />
 
+      {/* Single invisible click-capture box spanning the whole board.
+          Hover detection is handled geometrically via ray-to-axis distance (see useFrame),
+          so clicks are simply forwarded to the currently highlighted column. */}
+      <mesh position={[0, 0, 0]} onClick={handleBoardClick}>
+        <boxGeometry args={[CELL_SPACING * BOARD_SIZE, rodHeight, CELL_SPACING * BOARD_SIZE]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+
       {/* 16 visual columns — one per (x, y) grid position */}
       {Array.from({ length: BOARD_SIZE }, (_, x) =>
         Array.from({ length: BOARD_SIZE }, (_, y) => {
@@ -2399,7 +2229,21 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
             y={fallingPiece.y}
             z={fallingPiece.z}
             player={fallingPiece.player}
-            onDone={() => handleFallingPieceDone(fallingPiece)}
+            onDone={() => {
+              // Play landing sound + camera shake + sparks
+              playLand();
+              setShakeTrigger((n) => n + 1);
+              const [wx, wy, wz] = worldPos(fallingPiece.x, fallingPiece.y, fallingPiece.z);
+              const mat = fallingPiece.player === 1 ? theme.player1 : theme.player2;
+              setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
+              setLastPlacedPiece({
+                x: fallingPiece.x,
+                y: fallingPiece.y,
+                z: fallingPiece.z,
+                player: fallingPiece.player,
+              });
+              setFallingPiece(null);
+            }}
             theme={theme}
           />
         ) : (
@@ -2409,8 +2253,25 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
             y={fallingPiece.y}
             z={fallingPiece.z}
             player={fallingPiece.player}
-            onLand={() => handleFallingPieceLand(fallingPiece)}
-            onDone={() => handleFallingPieceDone(fallingPiece)}
+            onLand={() => {
+              // Play landing sound
+              playLand();
+              // Camera shake
+              setShakeTrigger((n) => n + 1);
+              // Spark burst at landing position
+              const [wx, wy, wz] = worldPos(fallingPiece.x, fallingPiece.y, fallingPiece.z);
+              const mat = fallingPiece.player === 1 ? theme.player1 : theme.player2;
+              setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
+            }}
+            onDone={() => {
+              setLastPlacedPiece({
+                x: fallingPiece.x,
+                y: fallingPiece.y,
+                z: fallingPiece.z,
+                player: fallingPiece.player,
+              });
+              setFallingPiece(null);
+            }}
             theme={theme}
           />
         )
