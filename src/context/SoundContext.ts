@@ -11,6 +11,8 @@ export interface SoundContextValue {
   setSeMuted: (m: boolean) => void;
   playLand: () => void;
   playSnap: () => void;
+  playSelect: () => void;
+  playConfirm: () => void;
   playWin: () => void;
 }
 
@@ -25,5 +27,7 @@ export const SoundContext = createContext<SoundContextValue>({
   setSeMuted: () => {},
   playLand: () => {},
   playSnap: () => {},
+  playSelect: () => {},
+  playConfirm: () => {},
   playWin: () => {},
 });

@@ -74,6 +74,17 @@ function AppContent() {
         filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.15))",
       };
 
+  const subtitleColor =
+    theme.id === "cyber"
+      ? "#a6a1d4"
+      : theme.id === "planet"
+      ? "#d6e5ff"
+      : theme.id === "classic"
+      ? "#e8edf6"
+      : isDark
+      ? "#94a3b8"
+      : "#92400e";
+
   const { state, makeMove, reset, undo, canUndo } = useGame({ mode, difficulty });
 
   const isAiTurn =
@@ -143,6 +154,7 @@ function AppContent() {
       {/* Title */}
       <div className="relative z-10 text-center">
         <h1
+          key={theme.id}
           className="m-0 text-4xl font-black tracking-tight"
           style={titleStyle}
         >
@@ -150,7 +162,7 @@ function AppContent() {
         </h1>
         <p
           className="mt-1 text-xs tracking-widest uppercase"
-          style={{ color: isCyber ? "#a6a1d4" : isDark ? "#164e63" : "#92400e" }}
+          style={{ color: subtitleColor }}
         >
           4×4×4 Connect Four — four in a row in any direction
         </p>
@@ -223,6 +235,8 @@ function AppContent() {
         style={{
           background: isCyber
             ? "linear-gradient(155deg, rgba(18,10,36,0.95) 0%, rgba(28,15,52,0.9) 52%, rgba(17,28,56,0.88) 100%)"
+            : theme.id === "classic" && view === "3d"
+            ? "rgba(28, 36, 52, 0.9)"
             : isDark
             ? "rgba(2,8,23,0.95)"
             : "rgba(255,255,255,0.7)",

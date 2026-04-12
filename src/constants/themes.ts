@@ -148,13 +148,15 @@ const classic: ThemeConfig = {
   environmentPreset: "studio",
   /** Higher environment intensity for richer metallic reflections */
   environmentIntensity: 1.2,
-  sceneBackground: "#3a342d",
-  appBackground: "linear-gradient(140deg, #494038 0%, #5a5046 48%, #3f3831 100%)",
+  sceneBackground: "#181619",
+  appBackground: "linear-gradient(145deg, #01040e 0%, #030818 48%, #020510 100%)",
   appTextColor: "#e2e8f0",
   bloom: { intensity: 0.2, luminanceThreshold: 0.6, luminanceSmoothing: 0.9 },
   vignette: { offset: 1, darkness: 0 },
   /** SSAO enabled to add depth shadows at piece joints and rod bases for clear positional reading */
   ssao: { enabled: true, radius: 0.07, intensity: 7, bias: 0.05 },
+  /** Slight exposure lift so the classic board reads brighter in the 3D frame */
+  toneMappingExposure: 0.98,
   lighting: {
     /** Raised ambient for better overall brightness */
     ambientIntensity: 0.6,
@@ -257,19 +259,19 @@ const planet: ThemeConfig = {
     emissiveIntensity: 0.12,
     opacity: 1.0,
   },
-  /** Ultra-transparent glass rods so the planets inside are clearly visible */
+  /** Dusty moon-stone rods with restrained translucency to avoid blue-glass look */
   rodMaterial: {
-    color: "#c0d8ff",
-    roughness: 0.05,
+    color: "#b8b1a3",
+    roughness: 0.66,
     metalness: 0,
-    transmission: 0.9,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    thickness: 0.18,
-    ior: 1.42,
-    emissive: "#3f6db7",
-    emissiveIntensity: 0.22,
-    opacity: 1.0,
+    transmission: 0.18,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.74,
+    thickness: 0.14,
+    ior: 1.36,
+    emissive: "#6f6757",
+    emissiveIntensity: 0.03,
+    opacity: 0.78,
   },
   gridColor1: "#2a3a5c",
   gridColor2: "#1a2440",

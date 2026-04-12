@@ -12,10 +12,17 @@ import { useTheme } from "../hooks/useTheme";
 /** Generate a short metallic-clank WAV via the Web Audio API and export as
  *  a data-URL so Howler can load it without needing any external file.     */
 function generateSeDataUrl(
-  type: "land" | "snap" | "win",
+  type: "land" | "snap" | "select" | "confirm" | "win",
   sampleRate = 22050
 ): string {
-  const duration = type === "win" ? 1.2 : type === "land" ? 0.35 : 0.15;
+  const duration =
+    type === "win"
+      ? 1.2
+      : type === "land"
+        ? 0.35
+        : type === "confirm"
+          ? 0.2
+          : 0.15;
   const nSamples = Math.floor(sampleRate * duration);
   const buffer = new Float32Array(nSamples);
 
@@ -35,6 +42,27 @@ function generateSeDataUrl(
       const t = i / sampleRate;
       const env = Math.exp(-t * 40);
       buffer[i] = env * (Math.random() * 2 - 1) * 0.6;
+    }
+  } else if (type === "select") {
+    // Selection cue ("pip")
+    for (let i = 0; i < nSamples; i++) {
+      const t = i / sampleRate;
+      const env = Math.exp(-t * 16);
+      const tone =
+        Math.sin(2 * Math.PI * 820 * t) * 0.5 +
+        Math.sin(2 * Math.PI * 1240 * t) * 0.22;
+      buffer[i] = env * tone;
+    }
+  } else if (type === "confirm") {
+    // Confirm cue ("kot")
+    for (let i = 0; i < nSamples; i++) {
+      const t = i / sampleRate;
+      const env = Math.exp(-t * 22);
+      const noise = (Math.random() * 2 - 1) * 0.2;
+      const tone =
+        Math.sin(2 * Math.PI * 210 * t) * 0.5 +
+        Math.sin(2 * Math.PI * 420 * t) * 0.25;
+      buffer[i] = env * (tone + noise);
     }
   } else {
     // Win: ascending arpeggio  (C4 E4 G4 C5)
@@ -181,6 +209,8 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   // Refs to Howl instances so we don't recreate them on every render
   const landRef = useRef<Howl | null>(null);
   const snapRef = useRef<Howl | null>(null);
+  const selectRef = useRef<Howl | null>(null);
+  const confirmRef = useRef<Howl | null>(null);
   const winRef  = useRef<Howl | null>(null);
   const bgmRef  = useRef<Howl | null>(null);
   const bgmThemeRef = useRef<string>("");
@@ -189,10 +219,14 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     landRef.current = new Howl({ src: [generateSeDataUrl("land")], volume: seVolume, preload: true });
     snapRef.current = new Howl({ src: [generateSeDataUrl("snap")], volume: seVolume, preload: true });
+    selectRef.current = new Howl({ src: [generateSeDataUrl("select")], volume: seVolume, preload: true });
+    confirmRef.current = new Howl({ src: [generateSeDataUrl("confirm")], volume: seVolume, preload: true });
     winRef.current  = new Howl({ src: [generateSeDataUrl("win")],  volume: seVolume, preload: true });
     return () => {
       landRef.current?.unload();
       snapRef.current?.unload();
+      selectRef.current?.unload();
+      confirmRef.current?.unload();
       winRef.current?.unload();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -234,6 +268,8 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     landRef.current?.volume(seMuted ? 0 : seVolume);
     snapRef.current?.volume(seMuted ? 0 : seVolume);
+    selectRef.current?.volume(seMuted ? 0 : seVolume);
+    confirmRef.current?.volume(seMuted ? 0 : seVolume);
     winRef.current?.volume(seMuted ? 0 : seVolume);
   }, [seMuted, seVolume]);
 
@@ -247,6 +283,8 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     if (!seMuted) {
       landRef.current?.volume(v);
       snapRef.current?.volume(v);
+      selectRef.current?.volume(v);
+      confirmRef.current?.volume(v);
       winRef.current?.volume(v);
     }
   }, [seMuted]);
@@ -277,11 +315,23 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     winRef.current?.play();
   }, [seMuted]);
 
+  const playSelect = useCallback(() => {
+    if (seMuted) return;
+    selectRef.current?.stop();
+    selectRef.current?.play();
+  }, [seMuted]);
+
+  const playConfirm = useCallback(() => {
+    if (seMuted) return;
+    confirmRef.current?.stop();
+    confirmRef.current?.play();
+  }, [seMuted]);
+
   return (
     <SoundContext.Provider value={{
       bgmVolume, seVolume, bgmMuted, seMuted,
       setBgmVolume, setSeVolume, setBgmMuted, setSeMuted,
-      playLand, playSnap, playWin,
+      playLand, playSnap, playSelect, playConfirm, playWin,
     }}>
       {children}
     </SoundContext.Provider>
