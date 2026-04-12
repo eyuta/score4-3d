@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Howl } from "howler";
 import { SoundContext } from "./SoundContext";
 import { useTheme } from "../hooks/useTheme";
+import type { ThemeId } from "../constants/themes";
 
 // ---------------------------------------------------------------------------
 // Howl instances for SE (short base64-encoded WAV files).
@@ -13,11 +14,12 @@ import { useTheme } from "../hooks/useTheme";
  *  a data-URL so Howler can load it without needing any external file.     */
 function generateSeDataUrl(
   type: "land" | "snap" | "select" | "confirm" | "win",
-  sampleRate = 22050
+  themeId?: ThemeId,
+  sampleRate = 32000
 ): string {
   const duration =
     type === "win"
-      ? 1.2
+      ? 0.82
       : type === "land"
         ? 0.35
         : type === "confirm"
@@ -26,55 +28,146 @@ function generateSeDataUrl(
   const nSamples = Math.floor(sampleRate * duration);
   const buffer = new Float32Array(nSamples);
 
+  const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+
+  const shape = (x: number) => {
+    // Gentle saturation to avoid harsh digital clipping.
+    const k = 1.6;
+    return Math.tanh(x * k) / Math.tanh(k);
+  };
+
   if (type === "land") {
-    // Metallic impact: short burst of noise + resonant sine decay
+    if (themeId === "classic") {
+      // Wood-and-ball contact: warm knock with restrained ring.
+      let lp = 0;
+      for (let i = 0; i < nSamples; i++) {
+        const t = i / sampleRate;
+        const body = Math.exp(-t * 9.5);
+        const knockEnv = Math.exp(-t * 22);
+        const ring = Math.exp(-t * 28);
+
+        const fDrop = 165 - 70 * Math.min(t / 0.12, 1);
+        const knock = Math.sin(2 * Math.PI * fDrop * t) * body * 0.72;
+        const wood = Math.sin(2 * Math.PI * 230 * t) * Math.exp(-t * 14) * 0.22;
+
+        const noiseRaw = (Math.random() * 2 - 1) * knockEnv;
+        lp += 0.12 * (noiseRaw - lp);
+        const fiber = lp * 0.14;
+
+        const ringTone =
+          (Math.sin(2 * Math.PI * 420 * t) * 0.08 +
+            Math.sin(2 * Math.PI * 690 * t) * 0.05) *
+          ring;
+
+        buffer[i] = shape(knock + wood + fiber + ringTone);
+      }
+    } else if (themeId === "cyber") {
+      // Dense alloy / glassy channel contact: tighter transient with neon ping.
+      let hp = 0;
+      for (let i = 0; i < nSamples; i++) {
+        const t = i / sampleRate;
+        const impact = Math.exp(-t * 34);
+        const body = Math.exp(-t * 13);
+        const ring = Math.exp(-t * 16);
+
+        const thump = Math.sin(2 * Math.PI * 132 * t) * body * 0.46;
+        const ping =
+          (Math.sin(2 * Math.PI * 760 * t) * 0.22 +
+            Math.sin(2 * Math.PI * 1280 * t) * 0.15 +
+            Math.sin(2 * Math.PI * 1890 * t) * 0.1) *
+          ring;
+        const chirpFreq = 980 - 180 * Math.min(t / 0.06, 1);
+        const chirp = Math.sin(2 * Math.PI * chirpFreq * t) * Math.exp(-t * 26) * 0.18;
+
+        const noiseRaw = (Math.random() * 2 - 1) * impact;
+        hp += 0.18 * (noiseRaw - hp);
+        const crack = (noiseRaw - hp) * 0.18;
+
+        buffer[i] = shape(thump + ping + chirp + crack);
+      }
+    } else {
+      // Planet: dusty low impact with muted shell contact and almost no metal ring.
+      let lp = 0;
+      for (let i = 0; i < nSamples; i++) {
+        const t = i / sampleRate;
+        const impact = Math.exp(-t * 18);
+        const body = Math.exp(-t * 7.2);
+
+        const thump = Math.sin(2 * Math.PI * 118 * t) * body * 0.72;
+        const sub = Math.sin(2 * Math.PI * 74 * t) * Math.exp(-t * 8.6) * 0.22;
+
+        const noiseRaw = (Math.random() * 2 - 1) * impact;
+        lp += 0.08 * (noiseRaw - lp);
+        const dust = lp * 0.18;
+        const shell =
+          (Math.sin(2 * Math.PI * 260 * t) * 0.08 +
+            Math.sin(2 * Math.PI * 430 * t) * 0.04) *
+          Math.exp(-t * 20);
+
+        buffer[i] = shape(thump + sub + dust + shell);
+      }
+    }
+  } else if (type === "snap") {
+    // UI snap: short noisy click with tiny after-hit.
+    for (let i = 0; i < nSamples; i++) {
+      const t = i / sampleRate;
+      const main = Math.exp(-t * 85);
+      const tail = Math.exp(-Math.max(0, t - 0.015) * 120);
+      const n1 = (Math.random() * 2 - 1) * main;
+      const n2 = (Math.random() * 2 - 1) * 0.45 * tail;
+      const tick = Math.sin(2 * Math.PI * 1700 * t) * Math.exp(-t * 70) * 0.22;
+      buffer[i] = shape((n1 + n2) * 0.75 + tick);
+    }
+  } else if (type === "select") {
+    // Select cue: soft upward chirp that feels less synthetic.
+    for (let i = 0; i < nSamples; i++) {
+      const t = i / sampleRate;
+      const env = Math.exp(-t * 13);
+      const freq = 720 + 220 * Math.min(t / 0.09, 1);
+      const tone =
+        Math.sin(2 * Math.PI * freq * t) * 0.6 +
+        Math.sin(2 * Math.PI * (freq * 2.01) * t) * 0.18;
+      buffer[i] = shape(env * tone * 0.9);
+    }
+  } else if (type === "confirm") {
+    // Confirm cue: warm short "tok" with gentle downward pitch.
     for (let i = 0; i < nSamples; i++) {
       const t = i / sampleRate;
       const env = Math.exp(-t * 18);
-      const noise = (Math.random() * 2 - 1) * 0.35;
-      const tone = Math.sin(2 * Math.PI * 320 * t) * 0.5 +
-                   Math.sin(2 * Math.PI * 640 * t) * 0.25;
-      buffer[i] = env * (noise + tone);
-    }
-  } else if (type === "snap") {
-    // Quick click / snap
-    for (let i = 0; i < nSamples; i++) {
-      const t = i / sampleRate;
-      const env = Math.exp(-t * 40);
-      buffer[i] = env * (Math.random() * 2 - 1) * 0.6;
-    }
-  } else if (type === "select") {
-    // Selection cue ("pip")
-    for (let i = 0; i < nSamples; i++) {
-      const t = i / sampleRate;
-      const env = Math.exp(-t * 16);
+      const freq = 320 - 85 * Math.min(t / 0.14, 1);
       const tone =
-        Math.sin(2 * Math.PI * 820 * t) * 0.5 +
-        Math.sin(2 * Math.PI * 1240 * t) * 0.22;
-      buffer[i] = env * tone;
-    }
-  } else if (type === "confirm") {
-    // Confirm cue ("kot")
-    for (let i = 0; i < nSamples; i++) {
-      const t = i / sampleRate;
-      const env = Math.exp(-t * 22);
-      const noise = (Math.random() * 2 - 1) * 0.2;
-      const tone =
-        Math.sin(2 * Math.PI * 210 * t) * 0.5 +
-        Math.sin(2 * Math.PI * 420 * t) * 0.25;
-      buffer[i] = env * (tone + noise);
+        Math.sin(2 * Math.PI * freq * t) * 0.62 +
+        Math.sin(2 * Math.PI * (freq * 1.98) * t) * 0.28;
+      const noise = (Math.random() * 2 - 1) * Math.exp(-t * 42) * 0.08;
+      buffer[i] = shape(env * tone + noise);
     }
   } else {
-    // Win: ascending arpeggio  (C4 E4 G4 C5)
+    // Win: cleaner chime-like arpeggio with a subtle shimmer tail.
     const notes = [261.63, 329.63, 392.0, 523.25];
     const noteLen = duration / notes.length;
     for (let i = 0; i < nSamples; i++) {
       const t = i / sampleRate;
       const noteIdx = Math.min(Math.floor(t / noteLen), notes.length - 1);
       const tInNote = t - noteIdx * noteLen;
-      const env = Math.exp(-tInNote * 4);
-      buffer[i] = env * Math.sin(2 * Math.PI * notes[noteIdx] * t) * 0.5;
+      const env = Math.exp(-tInNote * 3.6);
+      const f = notes[noteIdx];
+      const base = Math.sin(2 * Math.PI * f * t) * 0.55;
+      const bell = Math.sin(2 * Math.PI * f * 2.7 * t) * 0.18;
+      const shimmer = Math.sin(2 * Math.PI * (f * 4.05) * t + 0.4) * 0.08;
+      const tail = Math.exp(-Math.max(0, t - duration * 0.65) * 5.5) * 0.25;
+      buffer[i] = shape(env * (base + bell + shimmer) + tail * shimmer);
     }
+  }
+
+  // Normalize all SE to a consistent peak while keeping headroom.
+  let peak = 0;
+  for (let i = 0; i < nSamples; i++) {
+    const a = Math.abs(buffer[i]);
+    if (a > peak) peak = a;
+  }
+  const gain = peak > 0 ? 0.92 / peak : 1;
+  for (let i = 0; i < nSamples; i++) {
+    buffer[i] = clamp(buffer[i] * gain, -1, 1);
   }
 
   // PCM WAV header (mono, 16-bit)
@@ -215,15 +308,13 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   const bgmRef  = useRef<Howl | null>(null);
   const bgmThemeRef = useRef<string>("");
 
-  // Initialise SE Howl instances once
+  // Initialise non-theme-specific SE once.
   useEffect(() => {
-    landRef.current = new Howl({ src: [generateSeDataUrl("land")], volume: seVolume, preload: true });
     snapRef.current = new Howl({ src: [generateSeDataUrl("snap")], volume: seVolume, preload: true });
     selectRef.current = new Howl({ src: [generateSeDataUrl("select")], volume: seVolume, preload: true });
     confirmRef.current = new Howl({ src: [generateSeDataUrl("confirm")], volume: seVolume, preload: true });
     winRef.current  = new Howl({ src: [generateSeDataUrl("win")],  volume: seVolume, preload: true });
     return () => {
-      landRef.current?.unload();
       snapRef.current?.unload();
       selectRef.current?.unload();
       confirmRef.current?.unload();
@@ -231,6 +322,21 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Recreate the landing/collision sound when the visual theme changes.
+  useEffect(() => {
+    landRef.current?.unload();
+    landRef.current = new Howl({
+      src: [generateSeDataUrl("land", themeId)],
+      volume: seMuted ? 0 : seVolume,
+      preload: true,
+    });
+
+    return () => {
+      landRef.current?.unload();
+      landRef.current = null;
+    };
+  }, [themeId]);
 
   // Recreate BGM Howl when theme changes
   useEffect(() => {

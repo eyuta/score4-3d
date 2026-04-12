@@ -1,14 +1,26 @@
-import { useCallback, useEffect, useReducer } from "react";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import { applyMove, createBoard, isEmpty, isBoardFull } from "../game/board";
 import { checkWin } from "../game/winChecker";
-import { getBestMove } from "../ai/minimax";
 import type {
+  Board,
   Difficulty,
   GameMode,
   GameState,
   Move,
   Player,
 } from "../game/types";
+
+interface AiRequestMessage {
+  id: number;
+  board: Board;
+  aiPlayer: Player;
+  difficulty: Difficulty;
+}
+
+interface AiResponseMessage {
+  id: number;
+  move: Move | null;
+}
 
 interface UseGameOptions {
   mode: GameMode;
@@ -108,6 +120,33 @@ export function useGame({ mode, difficulty }: UseGameOptions) {
     undefined,
     getInitialInternalState
   );
+  const workerRef = useRef<Worker | null>(null);
+  const requestIdRef = useRef(0);
+  const activeRequestRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const worker = new Worker(new URL("../ai/minimaxWorker.ts", import.meta.url), {
+      type: "module",
+    });
+    workerRef.current = worker;
+
+    const onMessage = (event: MessageEvent<AiResponseMessage>) => {
+      const { id, move } = event.data;
+      if (activeRequestRef.current !== id || !move) return;
+
+      activeRequestRef.current = null;
+      dispatch({ type: "MOVE", move });
+    };
+
+    worker.addEventListener("message", onMessage);
+
+    return () => {
+      worker.removeEventListener("message", onMessage);
+      worker.terminate();
+      workerRef.current = null;
+      activeRequestRef.current = null;
+    };
+  }, []);
 
   const state = internalState.current;
   const canUndo = internalState.history.length > 0;
@@ -138,14 +177,24 @@ export function useGame({ mode, difficulty }: UseGameOptions) {
     if (!isAiTurn) return;
 
     const timer = setTimeout(() => {
-      const aiPlayer = state.currentPlayer;
-      const best = getBestMove(state.board, aiPlayer, difficulty);
-      if (best) {
-        dispatch({ type: "MOVE", move: best });
-      }
+      const worker = workerRef.current;
+      if (!worker) return;
+
+      const id = ++requestIdRef.current;
+      activeRequestRef.current = id;
+      const payload: AiRequestMessage = {
+        id,
+        board: state.board,
+        aiPlayer: state.currentPlayer,
+        difficulty,
+      };
+      worker.postMessage(payload);
     }, 1000);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      activeRequestRef.current = null;
+    };
   }, [state.board, state.currentPlayer, state.status, mode, difficulty]);
 
   return { state, makeMove, reset, undo, canUndo };
