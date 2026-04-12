@@ -1,5 +1,7 @@
 # score4-3d
 
+Demo: https://eyuta.github.io/score4-3d/
+
 3D Score4 (立体四目並べ) — a 4×4×4 Connect Four web app built with React, TypeScript, and Three.js.
 
 ## Features
