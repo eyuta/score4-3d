@@ -8,12 +8,13 @@ export default defineConfig(() => {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   const usePollingWatch = process.platform === 'linux' && process.cwd().startsWith('/mnt/');
+  const isVercel = process.env.VERCEL === '1';
   const buildDate =
     `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ` +
     `${pad(now.getHours())}:${pad(now.getMinutes())}`;
 
   return {
-  base: '/score4-3d/',
+  base: isVercel ? '/' : '/score4-3d/',
   plugins: [react(), tailwindcss()],
   server: usePollingWatch
     ? {
