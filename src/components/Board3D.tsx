@@ -33,6 +33,7 @@ const BOARD_PADDING = 1.2;
 const CLASSIC_CAP_THICKNESS = 0.26;
 const CLASSIC_PLINTH_THICKNESS = 0.72;
 const CLASSIC_PLINTH_PADDING = 2.0;
+const CLASSIC_PLINTH_LIFT = 0.12;
 const MOON_GROUND_SIZE = 88;
 
 /** Planet theme texture paths (served from public/textures/planets/) */
@@ -569,14 +570,6 @@ function PulsePiece({
   const mat = player === 1 ? theme.player1 : theme.player2;
   const color = isWinning ? theme.winColor[player - 1] : mat.color;
 
-  // Update material color and emissive when isWinning changes
-  useEffect(() => {
-    if (matRef.current) {
-      matRef.current.color.setStyle(color);
-      matRef.current.emissive.setStyle(color);
-    }
-  }, [isWinning, color]);
-
   useFrame(({ clock }) => {
     if (!meshRef.current || !matRef.current) return;
     // ~0.75 Hz heartbeat: smooth 0→1→0 cycle
@@ -851,15 +844,6 @@ function PlanetPulsePiece({
   const mat = player === 1 ? theme.player1 : theme.player2;
   const texUrl = player === 1 ? EARTH_TEXTURE_URL : MARS_TEXTURE_URL;
   const texture = useLoader(THREE.TextureLoader, texUrl);
-  const emissiveColor = isWinning ? theme.winColor[player - 1] : mat.color;
-
-  // Update material color and emissive when isWinning changes
-  useEffect(() => {
-    if (matRef.current) {
-      matRef.current.color.setStyle(isWinning ? theme.winColor[player - 1] : "#ffffff");
-      matRef.current.emissive.setStyle(emissiveColor);
-    }
-  }, [isWinning, emissiveColor, theme.winColor, player]);
 
   useFrame(({ clock }) => {
     if (!meshRef.current || !matRef.current) return;
@@ -876,7 +860,7 @@ function PlanetPulsePiece({
         ref={matRef}
         map={isWinning ? null : texture}
         color={isWinning ? theme.winColor[player - 1] : "#ffffff"}
-        emissive={emissiveColor}
+        emissive={mat.color}
         emissiveIntensity={0.3}
         roughness={isWinning ? 0.1 : mat.roughness}
         metalness={mat.metalness}
@@ -1041,7 +1025,7 @@ function Column({
           envMapIntensity={isClassicWoodRod ? 0 : 1}
           color={
             isClassicWoodRod
-              ? (isHovered ? "#bf8753" : theme.rodMaterial.color)
+              ? (isHovered ? "#8d5b36" : theme.rodMaterial.color)
               : hasPatternRod
                 ? (isHovered ? "#fbe8ff" : cyberRodTint)
                 : hasPlanetRodTexture
@@ -1190,21 +1174,6 @@ interface LastPlacedPieceState {
   y: number;
   z: number;
   player: Player;
-}
-
-function isRenderedPieceInBoard(
-  board: GameState["board"],
-  piece: Pick<FallingPieceState, "x" | "y" | "z" | "player"> | null
-): boolean {
-  if (!piece) return false;
-  return getCellState(board, piece.x, piece.y, piece.z) === piece.player;
-}
-
-function getRenderedPieceFromBoard<T extends Pick<FallingPieceState, "x" | "y" | "z" | "player">>(
-  board: GameState["board"],
-  piece: T | null
-): T | null {
-  return isRenderedPieceInBoard(board, piece) ? piece : null;
 }
 
 /** Piece in a reach line — blinks faster to draw attention */
@@ -1418,7 +1387,6 @@ function RendererSettings() {
 function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps) {
   const { board, currentPlayer, status, winningLine } = gameState;
   const isPlaying = status === "playing";
-  const { theme } = useTheme();
 
   // Compute assist info when assist mode is active and game is in progress
   const assistInfo = useMemo(() => {
@@ -1437,16 +1405,6 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
   // Camera shake + sparks state
   const [shakeTrigger, setShakeTrigger] = useState(0);
   const [sparks, setSparks] = useState<{ pos: [number, number, number]; color: string; id: number } | null>(null);
-
-  useLayoutEffect(() => {
-    if (fallingPiece && !isRenderedPieceInBoard(board, fallingPiece)) {
-      setFallingPiece(null);
-    }
-
-    if (lastPlacedPiece && !isRenderedPieceInBoard(board, lastPlacedPiece)) {
-      setLastPlacedPiece(null);
-    }
-  }, [board, fallingPiece, lastPlacedPiece]);
 
   // Sound
   const { playLand, playWin } = useSound();
@@ -1522,48 +1480,6 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
       }
     }
   }, [board]);
-
-  const renderedFallingPiece = getRenderedPieceFromBoard(board, fallingPiece);
-  const renderedLastPlacedPiece = getRenderedPieceFromBoard(board, lastPlacedPiece);
-
-  const handleFallingPieceLand = useCallback(
-    (piece: FallingPieceState) => {
-      if (!isRenderedPieceInBoard(boardRef.current, piece)) return;
-
-      playLand();
-      setShakeTrigger((n) => n + 1);
-      const [wx, wy, wz] = worldPos(piece.x, piece.y, piece.z);
-      const mat = piece.player === 1 ? theme.player1 : theme.player2;
-      setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
-    },
-    [playLand, theme.player1, theme.player2]
-  );
-
-  const handleFallingPieceDone = useCallback(
-    (piece: FallingPieceState) => {
-      const pieceStillExists = isRenderedPieceInBoard(boardRef.current, piece);
-
-      if (pieceStillExists) {
-        if (theme.id === "planet") {
-          playLand();
-          setShakeTrigger((n) => n + 1);
-          const [wx, wy, wz] = worldPos(piece.x, piece.y, piece.z);
-          const mat = piece.player === 1 ? theme.player1 : theme.player2;
-          setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
-        }
-
-        setLastPlacedPiece({
-          x: piece.x,
-          y: piece.y,
-          z: piece.z,
-          player: piece.player,
-        });
-      }
-
-      setFallingPiece((current) => (current?.id === piece.id ? null : current));
-    },
-    [playLand, theme.id, theme.player1, theme.player2]
-  );
 
   const { camera, mouse, gl } = useThree();
 
@@ -1773,13 +1689,14 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
     if (dropZ !== -1) handleColumnClick(col.x, col.y, dropZ);
   }, [handleColumnClick]);
 
+  const { theme } = useTheme();
   const { lighting, bloom, vignette, ssao } = theme;
   const boardTopY = -(1.5 * LAYER_SPACING) - BALL_RADIUS;
   const boardThickness = theme.id === "classic" ? CLASSIC_CAP_THICKNESS : BOARD_THICKNESS;
   const boardCenterY = boardTopY - boardThickness / 2;
   const planetSurfaceY = boardTopY - 0.04;
   const classicPlinthCenterY =
-    boardTopY - boardThickness - CLASSIC_PLINTH_THICKNESS / 2;
+    boardTopY - boardThickness - CLASSIC_PLINTH_THICKNESS / 2 + CLASSIC_PLINTH_LIFT;
   const contactShadowY =
     theme.id === "classic"
       ? classicPlinthCenterY - CLASSIC_PLINTH_THICKNESS / 2
@@ -2107,7 +2024,7 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
               hoveredColumn?.x === x &&
               hoveredColumn?.y === y
             }
-            isAnimating={renderedFallingPiece !== null}
+            isAnimating={fallingPiece !== null}
             theme={theme}
             woodRodTexture={woodSideTexture}
             rodPatternTexture={rodPatternTexture}
@@ -2124,18 +2041,18 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
             if (cell === 0) return null;
             // Skip the cell being animated — FallingPiece renders there instead
             if (
-              renderedFallingPiece &&
-              renderedFallingPiece.x === x &&
-              renderedFallingPiece.y === y &&
-              renderedFallingPiece.z === z
+              fallingPiece &&
+              fallingPiece.x === x &&
+              fallingPiece.y === y &&
+              fallingPiece.z === z
             )
               return null;
             // Skip the last-placed piece — PulsePiece renders there instead
             if (
-              renderedLastPlacedPiece &&
-              renderedLastPlacedPiece.x === x &&
-              renderedLastPlacedPiece.y === y &&
-              renderedLastPlacedPiece.z === z
+              lastPlacedPiece &&
+              lastPlacedPiece.x === x &&
+              lastPlacedPiece.y === y &&
+              lastPlacedPiece.z === z
             )
               return null;
             // In assist mode, render reach / threat pieces with a faster pulse
@@ -2178,26 +2095,57 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
       ))}
 
       {/* Falling piece animation for the most recent player move */}
-      {renderedFallingPiece && (
+      {fallingPiece && (
         theme.id === "planet" ? (
           <PlanetFallingPiece
-            key={renderedFallingPiece.id}
-            x={renderedFallingPiece.x}
-            y={renderedFallingPiece.y}
-            z={renderedFallingPiece.z}
-            player={renderedFallingPiece.player}
-            onDone={() => handleFallingPieceDone(renderedFallingPiece)}
+            key={fallingPiece.id}
+            x={fallingPiece.x}
+            y={fallingPiece.y}
+            z={fallingPiece.z}
+            player={fallingPiece.player}
+            onDone={() => {
+              // Play landing sound + camera shake + sparks
+              playLand();
+              setShakeTrigger((n) => n + 1);
+              const [wx, wy, wz] = worldPos(fallingPiece.x, fallingPiece.y, fallingPiece.z);
+              const mat = fallingPiece.player === 1 ? theme.player1 : theme.player2;
+              setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
+              setLastPlacedPiece({
+                x: fallingPiece.x,
+                y: fallingPiece.y,
+                z: fallingPiece.z,
+                player: fallingPiece.player,
+              });
+              setFallingPiece(null);
+            }}
             theme={theme}
           />
         ) : (
           <FallingPiece
-            key={renderedFallingPiece.id}
-            x={renderedFallingPiece.x}
-            y={renderedFallingPiece.y}
-            z={renderedFallingPiece.z}
-            player={renderedFallingPiece.player}
-            onLand={() => handleFallingPieceLand(renderedFallingPiece)}
-            onDone={() => handleFallingPieceDone(renderedFallingPiece)}
+            key={fallingPiece.id}
+            x={fallingPiece.x}
+            y={fallingPiece.y}
+            z={fallingPiece.z}
+            player={fallingPiece.player}
+            onLand={() => {
+              // Play landing sound
+              playLand();
+              // Camera shake
+              setShakeTrigger((n) => n + 1);
+              // Spark burst at landing position
+              const [wx, wy, wz] = worldPos(fallingPiece.x, fallingPiece.y, fallingPiece.z);
+              const mat = fallingPiece.player === 1 ? theme.player1 : theme.player2;
+              setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
+            }}
+            onDone={() => {
+              setLastPlacedPiece({
+                x: fallingPiece.x,
+                y: fallingPiece.y,
+                z: fallingPiece.z,
+                player: fallingPiece.player,
+              });
+              setFallingPiece(null);
+            }}
             theme={theme}
           />
         )
@@ -2217,26 +2165,26 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
       )}
 
       {/* Heartbeat pulse on the last-placed ball */}
-      {renderedLastPlacedPiece && (
+      {lastPlacedPiece && (
         theme.id === "planet" ? (
           <PlanetPulsePiece
-            x={renderedLastPlacedPiece.x}
-            y={renderedLastPlacedPiece.y}
-            z={renderedLastPlacedPiece.z}
-            player={renderedLastPlacedPiece.player}
+            x={lastPlacedPiece.x}
+            y={lastPlacedPiece.y}
+            z={lastPlacedPiece.z}
+            player={lastPlacedPiece.player}
             isWinning={winSet.has(
-              `${renderedLastPlacedPiece.x},${renderedLastPlacedPiece.y},${renderedLastPlacedPiece.z}`
+              `${lastPlacedPiece.x},${lastPlacedPiece.y},${lastPlacedPiece.z}`
             )}
             theme={theme}
           />
         ) : (
           <PulsePiece
-            x={renderedLastPlacedPiece.x}
-            y={renderedLastPlacedPiece.y}
-            z={renderedLastPlacedPiece.z}
-            player={renderedLastPlacedPiece.player}
+            x={lastPlacedPiece.x}
+            y={lastPlacedPiece.y}
+            z={lastPlacedPiece.z}
+            player={lastPlacedPiece.player}
             isWinning={winSet.has(
-              `${renderedLastPlacedPiece.x},${renderedLastPlacedPiece.y},${renderedLastPlacedPiece.z}`
+              `${lastPlacedPiece.x},${lastPlacedPiece.y},${lastPlacedPiece.z}`
             )}
             theme={theme}
           />
