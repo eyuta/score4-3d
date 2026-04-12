@@ -51,8 +51,11 @@ export function GameInfo({
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-4 rounded-2xl border border-cyan-900/50 min-w-[300px]"
       style={{
-        background: "rgba(2,8,23,0.9)",
-        boxShadow: "0 0 24px rgba(6,182,212,0.1), inset 0 1px 0 rgba(6,182,212,0.08)",
+        background: "rgba(0,0,0,0.82)",
+        borderColor: "rgba(34,211,238,0.22)",
+        boxShadow: "0 12px 28px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.04)",
+        backdropFilter: "blur(8px)",
+        WebkitBackdropFilter: "blur(8px)",
       }}
     >
       {/* Status */}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import type { ReactNode } from "react";
 import { ThemeContext } from "./ThemeContext";
 import { THEMES, THEME_IDS } from "../constants/themes";
@@ -27,7 +27,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } catch {
       // localStorage unavailable
     }
-    setThemeIdState(id);
+    startTransition(() => {
+      setThemeIdState(id);
+    });
   };
 
   return (

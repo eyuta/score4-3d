@@ -30,18 +30,51 @@ const PREVIEW_Y = 1.5 * LAYER_SPACING + 2 * BALL_RADIUS + 0.3;
 
 const BOARD_THICKNESS = 0.3;
 const BOARD_PADDING = 1.2;
-const BOARD_Y_OFFSET = 0.15; // gap between rods bottom and board top
+const CLASSIC_CAP_THICKNESS = 0.26;
+const CLASSIC_PLINTH_THICKNESS = 0.72;
+const CLASSIC_PLINTH_PADDING = 2.0;
+const MOON_GROUND_SIZE = 88;
 
 /** Planet theme texture paths (served from public/textures/planets/) */
 const EARTH_TEXTURE_URL = `${import.meta.env.BASE_URL}textures/planets/earth_atmos_2048.jpg`;
 const MARS_TEXTURE_URL = `${import.meta.env.BASE_URL}textures/planets/mars_1k_color.jpg`;
+const MOON_TEXTURE_URL = `${import.meta.env.BASE_URL}textures/planets/moon_1024.jpg`;
+const SPACE_BG_URL = `${import.meta.env.BASE_URL}textures/planets/space_bg.svg`;
+
+// Warm image assets early so the first planet-theme switch does not stall on decode.
+useLoader.preload(THREE.TextureLoader, EARTH_TEXTURE_URL);
+useLoader.preload(THREE.TextureLoader, MARS_TEXTURE_URL);
+useLoader.preload(THREE.TextureLoader, MOON_TEXTURE_URL);
+useLoader.preload(THREE.TextureLoader, SPACE_BG_URL);
+
+const proceduralTextureCache = new Map<string, THREE.CanvasTexture>();
+
+function getOrCreateProceduralTexture(
+  key: string,
+  create: () => THREE.CanvasTexture
+): THREE.CanvasTexture {
+  const cached = proceduralTextureCache.get(key);
+  if (cached) return cached;
+  const tex = create();
+  proceduralTextureCache.set(key, tex);
+  return tex;
+}
+
+interface WoodTextureOptions {
+  variant?: "top" | "side" | "rod";
+  tone?: "classic" | "smoked";
+}
+
+type RodPatternTheme = "cyber";
 
 /**
- * Generates a procedural mahogany/walnut wood grain texture using the Canvas 2D API.
- * The grain runs along the X axis (left-to-right when the board is viewed from above).
- * Returns a THREE.CanvasTexture ready to be used as a `map` on a material.
+ * Generates a procedural hardwood texture for the classic theme.
+ * `top` keeps broader grain contrast, `side`/`rod` emphasize long fibers.
  */
-function createWoodTexture(): THREE.CanvasTexture {
+function createWoodTexture({
+  variant = "top",
+  tone = "classic",
+}: WoodTextureOptions = {}): THREE.CanvasTexture {
   const W = 512, H = 512;
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -56,29 +89,43 @@ function createWoodTexture(): THREE.CanvasTexture {
     return n - Math.floor(n);
   };
 
+  const palette =
+    tone === "smoked"
+      ? {
+          low: [92, 58, 30],
+          high: [156, 106, 64],
+        }
+      : {
+          low: [114, 72, 36],
+          high: [198, 146, 94],
+        };
+
   for (let py = 0; py < H; py++) {
     for (let px = 0; px < W; px++) {
-      const u = px / W; // maps to board X (left-right when viewed from top)
-      const v = py / H; // maps to board Z (front-back)
+      const u = px / W;
+      const v = py / H;
 
-      // Per-row warp gives each "fiber column" a slightly different drift
-      const fiberWarp = (hash(Math.floor(v * 22), 0) - 0.5) * 0.09;
-      // Fine micro-noise adds texture detail
-      const microNoise = (hash(u * 88, v * 7) - 0.5) * 0.06;
-
-      // Main annular rings — grain running along X (U direction)
-      const rings = Math.sin((u + fiberWarp + microNoise) * Math.PI * 20);
+      const isSide = variant === "side";
+      const isRod = variant === "rod";
+      const grainAxis = isRod ? v * 2.6 : isSide ? u * 1.55 : u;
+      const crossAxis = isRod ? u * 1.1 : isSide ? v * 0.68 : v;
+      const fiberWarp = (hash(Math.floor(crossAxis * 28), 0) - 0.5) * (isSide || isRod ? 0.03 : 0.09);
+      const microNoise = (hash(grainAxis * 96, crossAxis * 13) - 0.5) * (isSide || isRod ? 0.018 : 0.06);
+      const rings = Math.sin((grainAxis + fiberWarp + microNoise) * Math.PI * (isSide || isRod ? 32 : 17));
       const ringVal = (rings + 1) * 0.5;
 
-      // Broad swirl noise for organic figure
-      const swirl = hash(u * 9 + v * 4, v * 6 - u * 3) * 0.18;
+      const burl = hash(grainAxis * 10 + crossAxis * 4, crossAxis * 7 - grainAxis * 3) * (isSide || isRod ? 0.03 : 0.14);
+      const pores = Math.pow(hash(grainAxis * 160, crossAxis * 160), isSide || isRod ? 18 : 15) * (isSide || isRod ? 0.12 : 0.18);
+      const darkBands = Math.max(0, Math.sin((crossAxis + hash(grainAxis * 8, 2) * 0.08) * Math.PI * 4)) * (isSide || isRod ? 0.016 : 0.028);
+      const longFiber = Math.sin((grainAxis * 0.45 + hash(crossAxis * 9, 4) * 0.12) * Math.PI * 8) * (isSide || isRod ? 0.16 : 0.05);
+      const edgeLift = isSide || isRod ? 0.1 : 0.08;
 
-      const t = Math.max(0, Math.min(1, ringVal * 0.7 + swirl + 0.08));
+      const raw = Math.max(0, Math.min(1, ringVal * 0.52 + burl + pores + longFiber - darkBands + edgeLift));
+      const t = isSide || isRod ? 0.22 + raw * 0.78 : 0.2 + raw * 0.8;
 
-      // Rich mahogany/walnut palette: dark reddish-brown → warm caramel
-      const r = Math.round(88 + t * 100); // 88 → 188
-      const g = Math.round(40 + t * 58);  // 40 → 98
-      const b = Math.round(12 + t * 22);  // 12 → 34
+      const r = Math.round(palette.low[0] + t * (palette.high[0] - palette.low[0]));
+      const g = Math.round(palette.low[1] + t * (palette.high[1] - palette.low[1]));
+      const b = Math.round(palette.low[2] + t * (palette.high[2] - palette.low[2]));
 
       const i = (py * W + px) * 4;
       d[i]     = r;
@@ -91,9 +138,331 @@ function createWoodTexture(): THREE.CanvasTexture {
   ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
+  tex.repeat.set(
+    variant === "rod" ? 1.0 : variant === "side" ? 2.4 : 2.0,
+    variant === "rod" ? 4.0 : variant === "side" ? 1.2 : 2.0
+  );
   tex.anisotropy = 16; // reduce blurring at glancing angles
   return tex;
+}
+
+/**
+ * Generates a vertical marble-like gradient texture for non-classic rods.
+ * Uses domain-warped FBM noise so the veins stay organic instead of striped.
+ */
+function createRodPatternTexture(theme: RodPatternTheme): THREE.CanvasTexture {
+  const W = 512, H = 1024;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+  const img = ctx.createImageData(W, H);
+  const d = img.data;
+
+  const hash = (x: number, y: number): number => {
+    const n = Math.sin(x * 157.13 + y * 311.71) * 43758.5453;
+    return n - Math.floor(n);
+  };
+  const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+  const smooth = (t: number): number => t * t * (3 - 2 * t);
+  const valueNoise = (x: number, y: number): number => {
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const x1 = x0 + 1;
+    const y1 = y0 + 1;
+    const tx = smooth(x - x0);
+    const ty = smooth(y - y0);
+    const a = hash(x0, y0);
+    const b = hash(x1, y0);
+    const c = hash(x0, y1);
+    const e = hash(x1, y1);
+    return lerp(lerp(a, b, tx), lerp(c, e, tx), ty);
+  };
+  const fbm = (x: number, y: number, octaves = 5): number => {
+    let amp = 0.5;
+    let freq = 1.0;
+    let sum = 0;
+    let norm = 0;
+    for (let i = 0; i < octaves; i++) {
+      sum += valueNoise(x * freq, y * freq) * amp;
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2.0;
+    }
+    return norm > 0 ? sum / norm : 0;
+  };
+
+  const palette =
+    theme === "cyber"
+      ? {
+          low: [34, 20, 60],
+          high: [48, 86, 148],
+          glow: [169, 232, 255],
+        }
+      : {
+          low: [26, 40, 72],
+          high: [90, 132, 196],
+          glow: [176, 218, 255],
+        };
+
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      const u = px / W;
+      const v = py / H;
+
+      // Soft vertical gradient with light cloud modulation to avoid stripe-like rods.
+      const scale = theme === "cyber" ? 3.2 : 4.1;
+      const wx = u * scale;
+      const wy = v * scale * 1.5;
+      const cloud = fbm(wx + 4.7, wy - 1.9, 5);
+      const detail = fbm(wx * 1.7 - 2.1, wy * 1.7 + 3.8, 3);
+      const verticalGrad = 0.15 + v * 0.85;
+      const edgeFalloff = 1 - Math.pow(Math.abs(u - 0.5) * 2, 1.35) * 0.12;
+      const base = Math.max(
+        0,
+        Math.min(1, verticalGrad * edgeFalloff + (cloud - 0.5) * 0.2 + (detail - 0.5) * 0.08)
+      );
+
+      const rBase = palette.low[0] + base * (palette.high[0] - palette.low[0]);
+      const gBase = palette.low[1] + base * (palette.high[1] - palette.low[1]);
+      const bBase = palette.low[2] + base * (palette.high[2] - palette.low[2]);
+
+      const glowMix = Math.pow(Math.max(0, 1 - Math.abs(cloud - 0.55) * 3.8), 1.8) * 0.32;
+      const r = Math.round(rBase + (palette.glow[0] - rBase) * glowMix);
+      const g = Math.round(gBase + (palette.glow[1] - gBase) * glowMix);
+      const b = Math.round(bBase + (palette.glow[2] - bBase) * glowMix);
+
+      const i = (py * W + px) * 4;
+      d[i] = r;
+      d[i + 1] = g;
+      d[i + 2] = b;
+      d[i + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1.25, 2.35);
+  tex.anisotropy = 16;
+  return tex;
+}
+
+/**
+ * Generates a stellar nebula-like texture for planet rods.
+ * Features smooth vertical color gradient (warm top → cool bottom) with complex layered turbulence.
+ * Avoids hard segment boundaries for natural appearance.
+ */
+function createPlanetRodTexture(): THREE.CanvasTexture {
+  const W = 512, H = 1024;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+  const img = ctx.createImageData(W, H);
+  const d = img.data;
+
+  const hash = (x: number, y: number): number => {
+    const n = Math.sin(x * 139.7 + y * 387.1) * 43758.5453;
+    return n - Math.floor(n);
+  };
+  const smooth = (t: number): number => t * t * (3 - 2 * t);
+  const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+  const valueNoise = (x: number, y: number): number => {
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const x1 = x0 + 1;
+    const y1 = y0 + 1;
+    const tx = smooth(x - x0);
+    const ty = smooth(y - y0);
+    const a = hash(x0, y0);
+    const b = hash(x1, y0);
+    const c = hash(x0, y1);
+    const e = hash(x1, y1);
+    return lerp(lerp(a, b, tx), lerp(c, e, tx), ty);
+  };
+  const fbm = (x: number, y: number, octaves = 5): number => {
+    let amp = 0.5;
+    let freq = 1;
+    let sum = 0;
+    let norm = 0;
+    for (let i = 0; i < octaves; i++) {
+      sum += valueNoise(x * freq, y * freq) * amp;
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2;
+    }
+    return norm > 0 ? sum / norm : 0;
+  };
+
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      const u = px / W;
+      const v = py / H;
+
+      // Multi-scale turbulence to create complex flowing patterns
+      const angle = u * Math.PI * 2;
+      const ringX = Math.cos(angle) * 1.8;
+      const ringY = Math.sin(angle) * 1.8;
+      
+      const flowX = ringX + v * 3.2;
+      const flowY = ringY - v * 2.1 + Math.sin(u * Math.PI) * 1.2;
+
+      // Domain warping for organic turbulence
+      const warp1 = fbm(flowX * 1.6 + 5.3, flowY * 1.6 - 2.9, 5) - 0.5;
+      const warp2 = fbm(flowX * 2.1 - 3.7, flowY * 2.1 + 4.2, 4) - 0.5;
+      const nx = flowX + warp1 * 2.8 + warp2 * 0.9;
+      const ny = flowY + warp1 * 1.5 - warp2 * 2.2;
+
+      // Multi-octave cloud patterns for depth
+      const coarse = fbm(nx * 1.8 + 1.4, ny * 1.8 - 0.7, 5);
+      const medium = fbm(nx * 3.2 - 2.1, ny * 3.2 + 3.0, 6);
+      const fine = fbm(nx * 6.4 + 2.2, ny * 6.4 - 1.5, 4);
+
+      const turbulence = coarse * 0.5 + medium * 0.35 + fine * 0.15;
+      
+      // Energy cores and filaments
+      const ridge = Math.max(0, 1 - Math.abs(coarse - 0.5) * 2.2);
+      const filament = Math.max(0, Math.pow(Math.max(0, 1 - Math.abs(medium - 0.48) * 3.8), 1.4));
+      
+      // Intensity distribution (brightest at core, darker edges)
+      const edgeFalloff = 1 - Math.pow(Math.abs(u - 0.5) * 2, 1.2) * 0.15;
+      const intensity = Math.max(0, Math.min(1, turbulence * 0.65 + ridge * 0.25 + filament * 0.1)) * edgeFalloff;
+
+      // Smooth vertical gradient: warm (top, v=1) → cool (bottom, v=0)
+      // Using smootherstep for natural color transition
+      const gradT = Math.pow(v * (2 - v), 0.85); // smooth curve peaking at v=1
+
+      // Warm top colors (yellow-orange)
+      const warmTop = [255, 200, 100];
+      // Transition purple
+      const transPurple = [200, 130, 200];
+      // Cool bottom (deep blue)
+      const coolBottom = [50, 80, 180];
+
+      let r = 0, g = 0, b = 0;
+      
+      if (gradT > 0.6) {
+        // Top zone: warm
+        const mix = (gradT - 0.6) / 0.4;
+        r = Math.round(warmTop[0] * (1 - mix * 0.3));
+        g = Math.round(warmTop[1] * (1 - mix * 0.2));
+        b = Math.round(warmTop[2] * (1 + mix * 0.5));
+      } else if (gradT > 0.3) {
+        // Mid zone: purple transition
+        const mix = (gradT - 0.3) / 0.3;
+        r = Math.round(warmTop[0] * (1 - mix) + transPurple[0] * mix);
+        g = Math.round(warmTop[1] * (1 - mix) + transPurple[1] * mix);
+        b = Math.round(warmTop[2] * (1 - mix) + transPurple[2] * mix);
+      } else {
+        // Bottom zone: cool
+        const mix = gradT / 0.3;
+        r = Math.round(coolBottom[0] * (1 - mix) + transPurple[0] * mix);
+        g = Math.round(coolBottom[1] * (1 - mix) + transPurple[1] * mix);
+        b = Math.round(coolBottom[2] * (1 - mix) + transPurple[2] * mix);
+      }
+
+      // Apply intensity modulation for nebula texture variation
+      const finalGain = 0.5 + intensity * 0.5;
+      const i = (py * W + px) * 4;
+      d[i] = Math.max(0, Math.min(255, Math.round(r * finalGain)));
+      d[i + 1] = Math.max(0, Math.min(255, Math.round(g * finalGain)));
+      d[i + 2] = Math.max(0, Math.min(255, Math.round(b * finalGain)));
+      d[i + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1.0, 2.0);
+  tex.anisotropy = 16;
+  return tex;
+}
+
+/** Feathered alpha mask for the moon ground so plane edges do not read as a square cutout. */
+function createGroundFadeTexture(): THREE.CanvasTexture {
+  const W = 1024, H = 1024;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+  const img = ctx.createImageData(W, H);
+  const d = img.data;
+
+  const hash = (x: number, y: number): number => {
+    const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+    return n - Math.floor(n);
+  };
+
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      const u = px / (W - 1);
+      const v = py / (H - 1);
+      const dx = u - 0.5;
+      const dy = v - 0.5;
+      const dist = Math.sqrt(dx * dx + dy * dy) / 0.7071;
+      const edgeNoise = (hash(u * 18.3 + 4.1, v * 18.3 - 2.7) - 0.5) * 0.12;
+      const threshold = 0.72 + edgeNoise;
+      const feather = 0.16;
+      const alpha = 1 - THREE.MathUtils.smoothstep(dist, threshold - feather, threshold + feather);
+      const value = Math.round(Math.max(0, Math.min(1, alpha)) * 255);
+      const i = (py * W + px) * 4;
+      d[i] = value;
+      d[i + 1] = value;
+      d[i + 2] = value;
+      d[i + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 16;
+  return tex;
+}
+
+function ClassicWoodMaterials({
+  topTexture,
+  sideTexture,
+  color,
+  roughness,
+  metalness,
+  clearcoat,
+  clearcoatRoughness,
+}: {
+  topTexture: THREE.Texture;
+  sideTexture: THREE.Texture;
+  color: string;
+  roughness: number;
+  metalness: number;
+  clearcoat: number;
+  clearcoatRoughness: number;
+}) {
+  const sharedProps = {
+    emissive: "#000000",
+    emissiveIntensity: 0,
+    roughness,
+    metalness,
+    reflectivity: 0,
+    envMapIntensity: 0,
+    transmission: 0,
+    thickness: 0,
+    ior: 1.5,
+    clearcoat,
+    clearcoatRoughness,
+  } as const;
+
+  return (
+    <>
+      <meshPhysicalMaterial attach="material-0" map={sideTexture} bumpMap={sideTexture} bumpScale={0.011} color="#8d6038" {...sharedProps} />
+      <meshPhysicalMaterial attach="material-1" map={sideTexture} bumpMap={sideTexture} bumpScale={0.011} color="#8d6038" {...sharedProps} />
+      <meshPhysicalMaterial attach="material-2" map={topTexture} bumpMap={topTexture} bumpScale={0.008} color={color} {...sharedProps} roughness={Math.max(0.95, roughness)} />
+      <meshPhysicalMaterial attach="material-3" map={sideTexture} bumpMap={sideTexture} bumpScale={0.007} color="#724927" {...sharedProps} />
+      <meshPhysicalMaterial attach="material-4" map={sideTexture} bumpMap={sideTexture} bumpScale={0.011} color="#8d6038" {...sharedProps} />
+      <meshPhysicalMaterial attach="material-5" map={sideTexture} bumpMap={sideTexture} bumpScale={0.011} color="#8d6038" {...sharedProps} />
+    </>
+  );
 }
 
 /** World-space position for board cell [z][y][x] */
@@ -103,6 +472,40 @@ function worldPos(x: number, y: number, z: number): [number, number, number] {
     (z - 1.5) * LAYER_SPACING,
     (y - 1.5) * CELL_SPACING,
   ];
+}
+
+function ndcToPixels(point: THREE.Vector3, width: number, height: number) {
+  return {
+    x: (point.x * 0.5 + 0.5) * width,
+    y: (-point.y * 0.5 + 0.5) * height,
+  };
+}
+
+function distanceToScreenSegment(
+  point: { x: number; y: number },
+  start: { x: number; y: number },
+  end: { x: number; y: number }
+) {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const lenSq = dx * dx + dy * dy;
+
+  if (lenSq < 1e-6) {
+    const px = point.x - start.x;
+    const py = point.y - start.y;
+    return Math.sqrt(px * px + py * py);
+  }
+
+  const t = THREE.MathUtils.clamp(
+    ((point.x - start.x) * dx + (point.y - start.y) * dy) / lenSq,
+    0,
+    1
+  );
+  const closestX = start.x + dx * t;
+  const closestY = start.y + dy * t;
+  const distX = point.x - closestX;
+  const distY = point.y - closestY;
+  return Math.sqrt(distX * distX + distY * distY);
 }
 
 /** Static rendered piece */
@@ -165,6 +568,14 @@ function PulsePiece({
   const [wx, wy, wz] = worldPos(x, y, z);
   const mat = player === 1 ? theme.player1 : theme.player2;
   const color = isWinning ? theme.winColor[player - 1] : mat.color;
+
+  // Update material color and emissive when isWinning changes
+  useEffect(() => {
+    if (matRef.current) {
+      matRef.current.color.setStyle(color);
+      matRef.current.emissive.setStyle(color);
+    }
+  }, [isWinning, color]);
 
   useFrame(({ clock }) => {
     if (!meshRef.current || !matRef.current) return;
@@ -440,6 +851,15 @@ function PlanetPulsePiece({
   const mat = player === 1 ? theme.player1 : theme.player2;
   const texUrl = player === 1 ? EARTH_TEXTURE_URL : MARS_TEXTURE_URL;
   const texture = useLoader(THREE.TextureLoader, texUrl);
+  const emissiveColor = isWinning ? theme.winColor[player - 1] : mat.color;
+
+  // Update material color and emissive when isWinning changes
+  useEffect(() => {
+    if (matRef.current) {
+      matRef.current.color.setStyle(isWinning ? theme.winColor[player - 1] : "#ffffff");
+      matRef.current.emissive.setStyle(emissiveColor);
+    }
+  }, [isWinning, emissiveColor, theme.winColor, player]);
 
   useFrame(({ clock }) => {
     if (!meshRef.current || !matRef.current) return;
@@ -456,7 +876,7 @@ function PlanetPulsePiece({
         ref={matRef}
         map={isWinning ? null : texture}
         color={isWinning ? theme.winColor[player - 1] : "#ffffff"}
-        emissive={mat.color}
+        emissive={emissiveColor}
         emissiveIntensity={0.3}
         roughness={isWinning ? 0.1 : mat.roughness}
         metalness={mat.metalness}
@@ -559,6 +979,9 @@ function Column({
   isHovered,
   isAnimating,
   theme,
+  woodRodTexture,
+  rodPatternTexture,
+  planetRodTexture,
 }: {
   x: number;
   y: number;
@@ -566,6 +989,9 @@ function Column({
   isHovered: boolean;
   isAnimating: boolean;
   theme: ThemeConfig;
+  woodRodTexture: THREE.Texture | null;
+  rodPatternTexture: THREE.Texture | null;
+  planetRodTexture: THREE.Texture | null;
 }) {
   const wx = (x - 1.5) * CELL_SPACING;
   const wz = (y - 1.5) * CELL_SPACING;
@@ -573,6 +999,16 @@ function Column({
   const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
   const mat = currentPlayer === 1 ? theme.player1 : theme.player2;
   const color = mat.color;
+  const isClassicWoodRod = theme.id === "classic" && woodRodTexture !== null;
+  const isCyber = theme.id === "cyber";
+  const isPlanet = theme.id === "planet";
+  const hasPatternRod = isCyber && rodPatternTexture !== null;
+  const hasPlanetRodTexture = isPlanet && planetRodTexture !== null;
+  const cyberMix = ((x * 11 + y * 7) % 9) / 8;
+  const cyberRodTint = new THREE.Color("#5f72ff").lerp(new THREE.Color("#ffd27a"), cyberMix).getStyle();
+  const cyberCoreColor = new THREE.Color("#8eb0ff").lerp(new THREE.Color("#ffe1a5"), Math.min(1, cyberMix + 0.18)).getStyle();
+  const planetGlowColor = "#7db9ff";
+  const planetCoreColor = "#9bd5ff";
   // Base pad sits just above the board top (rod bottom = -rodHeight/2)
   const basePadY = -rodHeight / 2 + 0.03;
 
@@ -582,24 +1018,132 @@ function Column({
       <mesh>
         <cylinderGeometry args={[ROD_RADIUS, ROD_RADIUS, rodHeight, 16]} />
         <meshPhysicalMaterial
-          color={isHovered ? color : theme.rodMaterial.color}
-          emissive={isHovered ? color : (theme.rodMaterial.emissive ?? "#000000")}
-          emissiveIntensity={isHovered ? 0.2 : (theme.rodMaterial.emissiveIntensity ?? 0)}
-          roughness={theme.rodMaterial.roughness}
+          map={
+            isClassicWoodRod
+              ? woodRodTexture ?? undefined
+              : hasPatternRod
+                ? rodPatternTexture ?? undefined
+                : hasPlanetRodTexture
+                  ? planetRodTexture ?? undefined
+                : undefined
+          }
+          bumpMap={
+            isClassicWoodRod
+              ? woodRodTexture ?? undefined
+              : hasPatternRod
+                ? rodPatternTexture ?? undefined
+                : hasPlanetRodTexture
+                  ? planetRodTexture ?? undefined
+                : undefined
+          }
+          bumpScale={isClassicWoodRod ? 0.008 : hasPatternRod ? 0.012 : hasPlanetRodTexture ? 0.004 : 0}
+          reflectivity={isClassicWoodRod ? 0 : 0.5}
+          envMapIntensity={isClassicWoodRod ? 0 : 1}
+          color={
+            isClassicWoodRod
+              ? (isHovered ? "#bf8753" : theme.rodMaterial.color)
+              : hasPatternRod
+                ? (isHovered ? "#fbe8ff" : cyberRodTint)
+                : hasPlanetRodTexture
+                  ? (isHovered ? "#d8ebff" : "#f3f9ff")
+              : isPlanet
+                ? (isHovered ? "#c8e5ff" : theme.rodMaterial.color)
+                : (isHovered ? color : theme.rodMaterial.color)
+          }
+          emissive={
+            isHovered
+              ? (isClassicWoodRod ? "#000000" : isCyber ? cyberRodTint : isPlanet ? planetGlowColor : color)
+              : (theme.rodMaterial.emissive ?? "#000000")
+          }
+          emissiveIntensity={
+            isHovered
+              ? (isClassicWoodRod ? 0 : (isCyber ? 0.72 : isPlanet ? 0.34 : 0.2))
+              : (theme.rodMaterial.emissiveIntensity ?? 0)
+          }
+          roughness={isClassicWoodRod ? Math.max(0.74, theme.rodMaterial.roughness) : theme.rodMaterial.roughness}
           metalness={theme.rodMaterial.metalness}
           clearcoat={theme.rodMaterial.clearcoat}
           clearcoatRoughness={theme.rodMaterial.clearcoatRoughness}
           transmission={theme.rodMaterial.transmission}
           thickness={theme.rodMaterial.thickness ?? 0}
           ior={theme.rodMaterial.ior ?? 1.5}
+          iridescence={isCyber ? 0.7 : 0}
+          iridescenceIOR={isCyber ? 1.25 : 1.5}
+          iridescenceThicknessRange={isCyber ? [120, 680] : [100, 400]}
           transparent={theme.rodMaterial.transmission > 0 || theme.rodMaterial.opacity < 1}
           opacity={isHovered ? Math.min(theme.rodMaterial.opacity + 0.15, 1) : theme.rodMaterial.opacity}
         />
       </mesh>
+      {isCyber && (
+        <>
+          {/* Central signal core to break the single-color rod look */}
+          <mesh>
+            <cylinderGeometry args={[ROD_RADIUS * 0.35, ROD_RADIUS * 0.35, rodHeight * 0.98, 10]} />
+            <meshStandardMaterial
+              color={cyberCoreColor}
+              emissive={cyberCoreColor}
+              emissiveIntensity={0.9}
+              roughness={0.2}
+              metalness={0.1}
+              transparent
+              opacity={0.38}
+              depthWrite={false}
+            />
+          </mesh>
+        </>
+      )}
+      {isPlanet && (
+        <>
+          {/* Smooth inner glow core */}
+          <mesh>
+            <cylinderGeometry args={[ROD_RADIUS * 0.34, ROD_RADIUS * 0.34, rodHeight * 0.96, 12]} />
+            <meshStandardMaterial
+              color={planetCoreColor}
+              emissive={planetCoreColor}
+              emissiveIntensity={isHovered ? 0.72 : 0.5}
+              roughness={0.2}
+              metalness={0.05}
+              transparent
+              opacity={0.26}
+              depthWrite={false}
+            />
+          </mesh>
+          <mesh>
+            <cylinderGeometry args={[ROD_RADIUS * 0.84, ROD_RADIUS * 0.84, rodHeight * 0.99, 20, 1, true]} />
+            <meshStandardMaterial
+              color={planetGlowColor}
+              emissive={planetGlowColor}
+              emissiveIntensity={isHovered ? 0.26 : 0.15}
+              roughness={0.45}
+              metalness={0.02}
+              transparent
+              opacity={0.08}
+              depthWrite={false}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+          {/* Subtle top/bottom accents */}
+          {[-1, 1].map((dir, idx) => (
+            <mesh key={`planet-cap-${idx}`} position={[0, dir * rodHeight * 0.487, 0]}>
+              <sphereGeometry args={[ROD_RADIUS * 0.52, 16, 16]} />
+              <meshStandardMaterial
+                color="#b9ddff"
+                emissive="#9ccfff"
+                emissiveIntensity={isHovered ? 0.42 : 0.24}
+                roughness={0.25}
+                metalness={0.05}
+                transparent
+                opacity={0.55}
+                depthWrite={false}
+              />
+            </mesh>
+          ))}
+        </>
+      )}
       {/* Column area base pad — glowing footprint showing which column is targeted */}
       {isHovered && (
         <mesh position={[0, basePadY, 0]}>
-          <boxGeometry args={[CELL_SPACING * 0.92, 0.04, CELL_SPACING * 0.92]} />
+              <boxGeometry args={[CELL_SPACING * 0.66, 0.04, CELL_SPACING * 0.66]} />
           <meshStandardMaterial
             color={color}
             emissive={color}
@@ -646,6 +1190,21 @@ interface LastPlacedPieceState {
   y: number;
   z: number;
   player: Player;
+}
+
+function isRenderedPieceInBoard(
+  board: GameState["board"],
+  piece: Pick<FallingPieceState, "x" | "y" | "z" | "player"> | null
+): boolean {
+  if (!piece) return false;
+  return getCellState(board, piece.x, piece.y, piece.z) === piece.player;
+}
+
+function getRenderedPieceFromBoard<T extends Pick<FallingPieceState, "x" | "y" | "z" | "player">>(
+  board: GameState["board"],
+  piece: T | null
+): T | null {
+  return isRenderedPieceInBoard(board, piece) ? piece : null;
 }
 
 /** Piece in a reach line — blinks faster to draw attention */
@@ -734,6 +1293,117 @@ function GhostPiece({
   );
 }
 
+/** Cyber theme atmospheric data rain (vertical falling light streaks) */
+function DataRain({ count = 70 }: { count?: number }) {
+  type Drop = {
+    x: number;
+    y: number;
+    z: number;
+    speed: number;
+    length: number;
+    color: string;
+  };
+
+  const topY = 10;
+  const bottomY = -3;
+  const area = 18;
+  const colorSet = ["#ff7a2a", "#ff9a5a", "#38d9ff", "#7de8ff"];
+
+  const dropsRef = useRef<Drop[]>(
+    Array.from({ length: count }, (_, i) => ({
+      x: (Math.random() - 0.5) * area,
+      y: Math.random() * (topY - bottomY) + bottomY,
+      z: (Math.random() - 0.5) * area,
+      speed: 2.6 + Math.random() * 3.2,
+      length: 0.35 + Math.random() * 1.2,
+      color: colorSet[i % colorSet.length],
+    }))
+  );
+
+  const meshRefs = useRef<Array<THREE.Mesh | null>>([]);
+
+  useFrame((_, delta) => {
+    for (let i = 0; i < dropsRef.current.length; i++) {
+      const drop = dropsRef.current[i];
+      const mesh = meshRefs.current[i];
+      if (!mesh) continue;
+      drop.y -= drop.speed * delta;
+      if (drop.y < bottomY) {
+        drop.y = topY + Math.random() * 4;
+        drop.x = (Math.random() - 0.5) * area;
+        drop.z = (Math.random() - 0.5) * area;
+      }
+      mesh.position.set(drop.x, drop.y, drop.z);
+    }
+  });
+
+  return (
+    <group>
+      {dropsRef.current.map((drop, i) => (
+        <mesh
+          key={`rain-${i}`}
+          ref={(el) => {
+            meshRefs.current[i] = el;
+          }}
+          position={[drop.x, drop.y, drop.z]}
+          scale={[1, drop.length, 1]}
+        >
+          <boxGeometry args={[0.02, 0.7, 0.02]} />
+          <meshStandardMaterial
+            color={drop.color}
+            emissive={drop.color}
+            emissiveIntensity={0.95}
+            roughness={0.2}
+            metalness={0.1}
+            transparent
+            opacity={0.72}
+            depthWrite={false}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** Cyber theme background panels and floor guides for a futuristic interior look */
+function CyberBackdrop() {
+  const panelData = [
+    { pos: [-6.2, 2.4, -9.5], size: [3.2, 5.0], color: "#2b3f70", emissive: "#5c7fff" },
+    { pos: [-2.2, 1.8, -9.2], size: [2.6, 3.8], color: "#3a2a65", emissive: "#9b72ff" },
+    { pos: [2.0, 2.2, -9.3], size: [3.0, 4.6], color: "#2d355f", emissive: "#61b0ff" },
+    { pos: [6.0, 2.0, -9.4], size: [2.4, 4.0], color: "#4a2d57", emissive: "#ffb76f" },
+  ] as const;
+
+  return (
+    <group>
+      {panelData.map((panel, i) => (
+        <group key={`cyber-bg-panel-${i}`} position={panel.pos}>
+          <mesh>
+            <planeGeometry args={panel.size} />
+            <meshStandardMaterial
+              color={panel.color}
+              emissive={panel.emissive}
+              emissiveIntensity={0.22}
+              roughness={0.72}
+              metalness={0.08}
+            />
+          </mesh>
+          <mesh position={[0, 0, 0.02]}>
+            <planeGeometry args={[panel.size[0] * 0.92, panel.size[1] * 0.9]} />
+            <meshBasicMaterial color={panel.emissive} transparent opacity={0.12} />
+          </mesh>
+        </group>
+      ))}
+
+      <mesh position={[0, -3.0, -8.4]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[18, 10]} />
+        <meshStandardMaterial color="#1a2948" emissive="#345a9c" emissiveIntensity={0.12} roughness={0.82} metalness={0.06} />
+      </mesh>
+
+    </group>
+  );
+}
+
 /** Applies per-theme WebGL renderer settings (tone mapping exposure) inside the Canvas context */
 function RendererSettings() {
   const { gl } = useThree();
@@ -748,6 +1418,7 @@ function RendererSettings() {
 function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps) {
   const { board, currentPlayer, status, winningLine } = gameState;
   const isPlaying = status === "playing";
+  const { theme } = useTheme();
 
   // Compute assist info when assist mode is active and game is in progress
   const assistInfo = useMemo(() => {
@@ -767,6 +1438,16 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
   const [shakeTrigger, setShakeTrigger] = useState(0);
   const [sparks, setSparks] = useState<{ pos: [number, number, number]; color: string; id: number } | null>(null);
 
+  useLayoutEffect(() => {
+    if (fallingPiece && !isRenderedPieceInBoard(board, fallingPiece)) {
+      setFallingPiece(null);
+    }
+
+    if (lastPlacedPiece && !isRenderedPieceInBoard(board, lastPlacedPiece)) {
+      setLastPlacedPiece(null);
+    }
+  }, [board, fallingPiece, lastPlacedPiece]);
+
   // Sound
   const { playLand, playWin } = useSound();
 
@@ -781,12 +1462,14 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
 
   // Keep a ref in sync so useFrame can read without stale closure
   const hoveredColumnRef = useRef<{ x: number; y: number } | null>(null);
+  const renderedHoveredColumnRef = useRef<{ x: number; y: number } | null>(null);
   const boardRef = useRef(board);
   const isPlayingRef = useRef(isPlaying);
   const isAiTurnRef = useRef(!!isAiTurn);
   useEffect(() => { boardRef.current = board; }, [board]);
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
   useEffect(() => { isAiTurnRef.current = !!isAiTurn; }, [isAiTurn]);
+  useLayoutEffect(() => { renderedHoveredColumnRef.current = hoveredColumn; }, [hoveredColumn]);
 
   // Track whether the latest board change was triggered by a human click.
   // When true the human-click path already set fallingPiece, so the board-diff
@@ -840,7 +1523,49 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
     }
   }, [board]);
 
-  const { camera, raycaster, mouse, gl } = useThree();
+  const renderedFallingPiece = getRenderedPieceFromBoard(board, fallingPiece);
+  const renderedLastPlacedPiece = getRenderedPieceFromBoard(board, lastPlacedPiece);
+
+  const handleFallingPieceLand = useCallback(
+    (piece: FallingPieceState) => {
+      if (!isRenderedPieceInBoard(boardRef.current, piece)) return;
+
+      playLand();
+      setShakeTrigger((n) => n + 1);
+      const [wx, wy, wz] = worldPos(piece.x, piece.y, piece.z);
+      const mat = piece.player === 1 ? theme.player1 : theme.player2;
+      setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
+    },
+    [playLand, theme.player1, theme.player2]
+  );
+
+  const handleFallingPieceDone = useCallback(
+    (piece: FallingPieceState) => {
+      const pieceStillExists = isRenderedPieceInBoard(boardRef.current, piece);
+
+      if (pieceStillExists) {
+        if (theme.id === "planet") {
+          playLand();
+          setShakeTrigger((n) => n + 1);
+          const [wx, wy, wz] = worldPos(piece.x, piece.y, piece.z);
+          const mat = piece.player === 1 ? theme.player1 : theme.player2;
+          setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
+        }
+
+        setLastPlacedPiece({
+          x: piece.x,
+          y: piece.y,
+          z: piece.z,
+          player: piece.player,
+        });
+      }
+
+      setFallingPiece((current) => (current?.id === piece.id ? null : current));
+    },
+    [playLand, theme.id, theme.player1, theme.player2]
+  );
+
+  const { camera, mouse, gl } = useThree();
 
   // Ref to OrbitControls instance — used to disable camera during single-finger touch.
   const orbitControlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null);
@@ -883,11 +1608,9 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
 
   const rodHeight = (BOARD_SIZE - 1) * LAYER_SPACING + BALL_RADIUS * 2;
 
-  // Per-frame hover: find the column whose vertical axis is closest to the camera ray.
-  // Ray-to-axis distance is computed analytically, so it works from any camera angle
-  // including shallow (side) views where box raycasting causes outer columns to occlude
-  // the inner four center columns.
-  useFrame(() => {
+  // Per-frame hover: pick the column whose rendered rod/preview line is closest to the
+  // pointer in screen space, so the selected column matches what the player visually sees.
+  useFrame(({ size }) => {
     if (!isPlayingRef.current || isAiTurnRef.current) {
       if (hoveredColumnRef.current !== null) {
         hoveredColumnRef.current = null;
@@ -897,33 +1620,43 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
       return;
     }
 
-    raycaster.setFromCamera(mouse, camera);
-    const ray = raycaster.ray;
+    const pointer = {
+      x: (mouse.x * 0.5 + 0.5) * size.width,
+      y: (-mouse.y * 0.5 + 0.5) * size.height,
+    };
 
-    // n = rayDir × (0,1,0) — perpendicular to both the ray and the vertical column axis
-    const n = new THREE.Vector3().crossVectors(ray.direction, new THREE.Vector3(0, 1, 0));
-    const nLen = n.length();
+    const center = new THREE.Vector3(0, 0, 0).project(camera);
+    const stepX = new THREE.Vector3(CELL_SPACING, 0, 0).project(camera);
+    const stepZ = new THREE.Vector3(0, 0, CELL_SPACING).project(camera);
+    const centerPx = ndcToPixels(center, size.width, size.height);
+    const stepXPx = ndcToPixels(stepX, size.width, size.height);
+    const stepZPx = ndcToPixels(stepZ, size.width, size.height);
+    const threshold = Math.max(
+      28,
+      Math.min(
+        Math.hypot(stepXPx.x - centerPx.x, stepXPx.y - centerPx.y),
+        Math.hypot(stepZPx.x - centerPx.x, stepZPx.y - centerPx.y)
+      ) * 0.48
+    );
 
     let bestCol: { x: number; y: number } | null = null;
-    let bestDist = CELL_SPACING / 2; // accept only the nearest column within half a cell
+    let bestDist = threshold;
 
     for (let gx = 0; gx < BOARD_SIZE; gx++) {
       for (let gy = 0; gy < BOARD_SIZE; gy++) {
         const wx = (gx - 1.5) * CELL_SPACING;
         const wz = (gy - 1.5) * CELL_SPACING;
 
-        let dist: number;
-        if (nLen < 1e-6) {
-          // Ray is nearly vertical — distance is the XZ offset of the ray origin from the column
-          const dx = ray.origin.x - wx;
-          const dz = ray.origin.z - wz;
-          dist = Math.sqrt(dx * dx + dz * dz);
-        } else {
-          // Distance between the camera ray (infinite line) and the column's vertical axis
-          // Formula: |(Q - P) · n| / |n|  where P = ray origin, Q = column base
-          const toAxis = new THREE.Vector3(wx - ray.origin.x, -ray.origin.y, wz - ray.origin.z);
-          dist = Math.abs(toAxis.dot(n)) / nLen;
+        const topPoint = new THREE.Vector3(wx, PREVIEW_Y, wz).project(camera);
+        const bottomPoint = new THREE.Vector3(wx, -rodHeight / 2, wz).project(camera);
+
+        if (topPoint.z < -1 || topPoint.z > 1 || bottomPoint.z < -1 || bottomPoint.z > 1) {
+          continue;
         }
+
+        const topPx = ndcToPixels(topPoint, size.width, size.height);
+        const bottomPx = ndcToPixels(bottomPoint, size.width, size.height);
+        const dist = distanceToScreenSegment(pointer, topPx, bottomPx);
 
         if (dist < bestDist) {
           bestDist = dist;
@@ -1008,7 +1741,7 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
       // Drop the piece only when the finger was dragged (not a simple tap).
       // Simple taps generate a synthetic click event which handleBoardClick handles.
       if (isDraggingRef.current && isPlayingRef.current && !isAiTurnRef.current) {
-        const col = hoveredColumnRef.current;
+        const col = renderedHoveredColumnRef.current;
         if (col) {
           const dropZ = getDropZ(boardRef.current, col.x, col.y);
           if (dropZ !== -1) handleColumnClickRef.current(col.x, col.y, dropZ);
@@ -1034,21 +1767,128 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
     if (!isPlayingRef.current) return;
     if (isAiTurnRef.current) return;
     if (isDraggingRef.current) return;
-    const col = hoveredColumnRef.current;
+    const col = renderedHoveredColumnRef.current;
     if (!col) return;
     const dropZ = getDropZ(boardRef.current, col.x, col.y);
     if (dropZ !== -1) handleColumnClick(col.x, col.y, dropZ);
   }, [handleColumnClick]);
 
-  const { theme } = useTheme();
   const { lighting, bloom, vignette, ssao } = theme;
+  const boardTopY = -(1.5 * LAYER_SPACING) - BALL_RADIUS;
+  const boardThickness = theme.id === "classic" ? CLASSIC_CAP_THICKNESS : BOARD_THICKNESS;
+  const boardCenterY = boardTopY - boardThickness / 2;
+  const planetSurfaceY = boardTopY - 0.04;
+  const classicPlinthCenterY =
+    boardTopY - boardThickness - CLASSIC_PLINTH_THICKNESS / 2;
+  const contactShadowY =
+    theme.id === "classic"
+      ? classicPlinthCenterY - CLASSIC_PLINTH_THICKNESS / 2
+      : theme.id === "planet"
+        ? planetSurfaceY - 0.02
+        : boardCenterY - boardThickness / 2;
 
   /** Procedural wood grain texture — only created for the classic theme */
-  const woodTexture = useMemo(() => {
+  const woodTopTexture = useMemo(() => {
     if (theme.id !== "classic") return null;
-    return createWoodTexture();
+    return getOrCreateProceduralTexture("wood-top-classic", () =>
+      createWoodTexture({ variant: "top", tone: "classic" })
+    );
   }, [theme.id]);
-  useEffect(() => () => { woodTexture?.dispose(); }, [woodTexture]);
+  const woodSideTexture = useMemo(() => {
+    if (theme.id !== "classic") return null;
+    return getOrCreateProceduralTexture("wood-side-smoked", () =>
+      createWoodTexture({ variant: "side", tone: "smoked" })
+    );
+  }, [theme.id]);
+  const rodPatternTexture = useMemo(() => {
+    if (theme.id === "cyber") {
+      return getOrCreateProceduralTexture("rod-cyber", () =>
+        createRodPatternTexture("cyber")
+      );
+    }
+    return null;
+  }, [theme.id]);
+  const planetRodTexture = useMemo(() => {
+    if (theme.id !== "planet") return null;
+    return getOrCreateProceduralTexture("rod-planet", createPlanetRodTexture);
+  }, [theme.id]);
+  const moonFadeTexture = useMemo(() => {
+    if (theme.id !== "planet") return null;
+    return getOrCreateProceduralTexture("moon-fade", createGroundFadeTexture);
+  }, [theme.id]);
+  const moonTexture = useLoader(THREE.TextureLoader, MOON_TEXTURE_URL);
+  const spaceBgTexture = useLoader(THREE.TextureLoader, SPACE_BG_URL);
+  const moonBaseTexture = useMemo(() => moonTexture.clone(), [moonTexture]);
+  const moonDetailTexture = useMemo(() => moonTexture.clone(), [moonTexture]);
+
+  useEffect(() => {
+    moonBaseTexture.wrapS = THREE.RepeatWrapping;
+    moonBaseTexture.wrapT = THREE.RepeatWrapping;
+    moonBaseTexture.repeat.set(6.6, 6.6);
+    moonBaseTexture.rotation = Math.PI * 0.04;
+    moonBaseTexture.anisotropy = 32;
+    moonBaseTexture.colorSpace = THREE.SRGBColorSpace;
+    moonBaseTexture.needsUpdate = true;
+
+    moonDetailTexture.wrapS = THREE.RepeatWrapping;
+    moonDetailTexture.wrapT = THREE.RepeatWrapping;
+    moonDetailTexture.repeat.set(16, 16);
+    moonDetailTexture.rotation = -Math.PI * 0.09;
+    moonDetailTexture.anisotropy = 32;
+    moonDetailTexture.colorSpace = THREE.SRGBColorSpace;
+    moonDetailTexture.needsUpdate = true;
+
+    return () => {
+      moonBaseTexture.dispose();
+      moonDetailTexture.dispose();
+    };
+  }, [moonBaseTexture, moonDetailTexture]);
+
+  useEffect(() => {
+    spaceBgTexture.colorSpace = THREE.SRGBColorSpace;
+    spaceBgTexture.needsUpdate = true;
+  }, [spaceBgTexture]);
+
+  useEffect(() => {
+    type IdleCb = (deadline?: { timeRemaining: () => number }) => void;
+    const idleHost = globalThis as Window & typeof globalThis;
+    const runIdle = (cb: IdleCb): number => {
+      if (typeof idleHost.requestIdleCallback === "function") {
+        return idleHost.requestIdleCallback(() => cb());
+      }
+      return globalThis.setTimeout(() => cb(), 0);
+    };
+    const cancelIdle = (id: number) => {
+      if (typeof idleHost.cancelIdleCallback === "function") {
+        idleHost.cancelIdleCallback(id);
+      } else {
+        globalThis.clearTimeout(id);
+      }
+    };
+
+    const tasks: Array<() => void> = [
+      () => getOrCreateProceduralTexture("wood-top-classic", () => createWoodTexture({ variant: "top", tone: "classic" })),
+      () => getOrCreateProceduralTexture("wood-side-smoked", () => createWoodTexture({ variant: "side", tone: "smoked" })),
+      () => getOrCreateProceduralTexture("rod-cyber", () => createRodPatternTexture("cyber")),
+      () => getOrCreateProceduralTexture("rod-planet", createPlanetRodTexture),
+    ];
+
+    let canceled = false;
+    let idleHandle = 0;
+    let i = 0;
+
+    const step = () => {
+      if (canceled || i >= tasks.length) return;
+      tasks[i++]();
+      idleHandle = runIdle(step);
+    };
+
+    idleHandle = runIdle(step);
+    return () => {
+      canceled = true;
+      cancelIdle(idleHandle);
+    };
+  }, []);
 
   return (
     <>
@@ -1060,6 +1900,15 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
         <color attach="background" args={[theme.sceneBackground]} />
       )}
 
+      {/* Cyber atmosphere: slight fog + animated vertical data streaks */}
+      {theme.id === "cyber" && (
+        <>
+          <fog attach="fog" args={["#1a2c4f", 9, 24]} />
+          <CyberBackdrop />
+          <DataRain />
+        </>
+      )}
+
       {/* Procedural starfield for space/planet theme */}
       {theme.useStars && (
         <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
@@ -1067,9 +1916,22 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
 
       {/* Environment map for metallic piece reflections; also used as skybox for planet theme */}
       <Environment preset={theme.environmentPreset} background={theme.useEnvironmentBackground ?? false} environmentIntensity={theme.environmentIntensity ?? 1} />
+      {theme.id === "planet" && (
+        <mesh>
+          <sphereGeometry args={[95, 48, 32]} />
+          <meshBasicMaterial map={spaceBgTexture} side={THREE.BackSide} depthWrite={false} />
+        </mesh>
+      )}
 
       {/* Dynamic lighting based on theme */}
       <ambientLight intensity={lighting.ambientIntensity} />
+      {lighting.hemisphereIntensity ? (
+        <hemisphereLight
+          intensity={lighting.hemisphereIntensity}
+          color={lighting.hemisphereSkyColor ?? "#ffffff"}
+          groundColor={lighting.hemisphereGroundColor ?? "#666666"}
+        />
+      ) : null}
       <directionalLight
         position={[8, 12, 8]}
         intensity={lighting.directionalIntensity}
@@ -1086,50 +1948,142 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
       )}
       <pointLight position={[-8, 4, -6]} color={lighting.pointLight1Color} intensity={lighting.pointLight1Intensity} />
       <pointLight position={[6, -4, 6]} color={lighting.pointLight2Color} intensity={lighting.pointLight2Intensity} />
+      {theme.id === "planet" && (
+        <>
+          {/* Top-down fill to keep board/rods readable from overhead camera angles */}
+          <hemisphereLight
+            intensity={0.3}
+            color="#d7e8ff"
+            groundColor="#1a2748"
+          />
+          <directionalLight
+            position={[0, 20, 0]}
+            intensity={0.55}
+            color="#ffe0b0"
+          />
+        </>
+      )}
+      {/* Hidden overhead sun light for planet mode (placed high above camera framing) */}
+      {theme.id === "planet" && (
+        <pointLight
+          position={[0, 44, 0]}
+          color="#ffd18f"
+          intensity={1.6}
+          distance={180}
+          decay={2}
+        />
+      )}
 
       {/* Base board */}
-      <mesh
-        position={[
-          0,
-          -(1.5 * LAYER_SPACING) - BALL_RADIUS - BOARD_Y_OFFSET,
-          0,
-        ]}
-        receiveShadow
-      >
-        <boxGeometry
-          args={[
-            CELL_SPACING * 3 + BOARD_PADDING,
-            BOARD_THICKNESS,
-            CELL_SPACING * 3 + BOARD_PADDING,
-          ]}
-        />
-        <meshPhysicalMaterial
-          map={woodTexture ?? undefined}
-          color={woodTexture ? "#ffffff" : theme.boardMaterial.color}
-          emissive={theme.boardMaterial.emissive ?? "#000000"}
-          emissiveIntensity={theme.boardMaterial.emissiveIntensity ?? 0}
-          roughness={theme.boardMaterial.roughness}
-          metalness={theme.boardMaterial.metalness}
-          transmission={theme.boardMaterial.transmission}
-          thickness={theme.boardMaterial.thickness ?? 0}
-          ior={theme.boardMaterial.ior ?? 1.5}
-          clearcoat={theme.boardMaterial.clearcoat}
-          clearcoatRoughness={theme.boardMaterial.clearcoatRoughness}
-          transparent={theme.boardMaterial.transmission > 0 || theme.boardMaterial.opacity < 1}
-          opacity={theme.boardMaterial.opacity}
-        />
-      </mesh>
+      {theme.id === "classic" && woodTopTexture && woodSideTexture && (
+        <mesh position={[0, classicPlinthCenterY, 0]} receiveShadow castShadow>
+          <boxGeometry
+            args={[
+              CELL_SPACING * 3 + CLASSIC_PLINTH_PADDING,
+              CLASSIC_PLINTH_THICKNESS,
+              CELL_SPACING * 3 + CLASSIC_PLINTH_PADDING,
+            ]}
+          />
+          <ClassicWoodMaterials
+            topTexture={woodTopTexture}
+            sideTexture={woodSideTexture}
+            color="#c79a63"
+            roughness={0.9}
+            metalness={0}
+            clearcoat={0}
+            clearcoatRoughness={1}
+          />
+        </mesh>
+      )}
+      {theme.id !== "planet" && (
+        <mesh
+          position={[0, boardCenterY, 0]}
+          receiveShadow
+          castShadow
+        >
+          <boxGeometry
+            args={[
+              CELL_SPACING * 3 + BOARD_PADDING,
+              boardThickness,
+              CELL_SPACING * 3 + BOARD_PADDING,
+            ]}
+          />
+          {theme.id === "classic" && woodTopTexture && woodSideTexture ? (
+            <ClassicWoodMaterials
+              topTexture={woodTopTexture}
+              sideTexture={woodSideTexture}
+              color="#d6a872"
+              roughness={theme.boardMaterial.roughness}
+              metalness={theme.boardMaterial.metalness}
+              clearcoat={theme.boardMaterial.clearcoat}
+              clearcoatRoughness={theme.boardMaterial.clearcoatRoughness}
+            />
+          ) : (
+            <meshPhysicalMaterial
+              color={theme.boardMaterial.color}
+              emissive={theme.boardMaterial.emissive ?? "#000000"}
+              emissiveIntensity={theme.boardMaterial.emissiveIntensity ?? 0}
+              roughness={theme.boardMaterial.roughness}
+              metalness={theme.boardMaterial.metalness}
+              transmission={theme.boardMaterial.transmission}
+              thickness={theme.boardMaterial.thickness ?? 0}
+              ior={theme.boardMaterial.ior ?? 1.5}
+              clearcoat={theme.boardMaterial.clearcoat}
+              clearcoatRoughness={theme.boardMaterial.clearcoatRoughness}
+              transparent={theme.boardMaterial.transmission > 0 || theme.boardMaterial.opacity < 1}
+              opacity={theme.boardMaterial.opacity}
+            />
+          )}
+        </mesh>
+      )}
 
       {/* Contact shadow directly under the board */}
+      {theme.id === "planet" && (
+        <>
+          {/* Large moon terrain plane avoids sphere-pole UV stretching and platform look */}
+          <mesh position={[0, planetSurfaceY, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <planeGeometry args={[MOON_GROUND_SIZE, MOON_GROUND_SIZE, 1, 1]} />
+            <meshStandardMaterial
+              map={moonBaseTexture}
+              bumpMap={moonBaseTexture}
+              alphaMap={moonFadeTexture ?? undefined}
+              bumpScale={0.22}
+              color="#dfe3ea"
+              emissive="#4f5f78"
+              emissiveIntensity={0.01}
+              roughness={0.92}
+              metalness={0.0}
+              transparent
+              alphaTest={0.03}
+            />
+          </mesh>
+          {/* High-frequency detail layer to reduce blur impression */}
+          <mesh position={[0, planetSurfaceY + 0.012, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[MOON_GROUND_SIZE, MOON_GROUND_SIZE, 1, 1]} />
+            <meshStandardMaterial
+              map={moonDetailTexture}
+              alphaMap={moonFadeTexture ?? undefined}
+              color="#c7ccd6"
+              roughness={0.95}
+              metalness={0}
+              transparent
+              opacity={0.2}
+              blending={THREE.MultiplyBlending}
+              depthWrite={false}
+              alphaTest={0.03}
+            />
+          </mesh>
+        </>
+      )}
       <ContactShadows
         position={[
           0,
-          -(1.5 * LAYER_SPACING) - BALL_RADIUS - BOARD_Y_OFFSET - BOARD_THICKNESS / 2,
+          contactShadowY,
           0,
         ]}
-        opacity={0.4}
+        opacity={theme.id === "classic" ? 0.22 : 0.4}
         blur={theme.boardMaterial.roughness >= 0.9 ? 0.5 : 2}
-        scale={10}
+        scale={theme.id === "planet" ? 17.5 : 10}
       />
 
       {/* Single invisible click-capture box spanning the whole board.
@@ -1153,8 +2107,11 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
               hoveredColumn?.x === x &&
               hoveredColumn?.y === y
             }
-            isAnimating={fallingPiece !== null}
+            isAnimating={renderedFallingPiece !== null}
             theme={theme}
+            woodRodTexture={woodSideTexture}
+            rodPatternTexture={rodPatternTexture}
+            planetRodTexture={planetRodTexture}
           />
         ))
       )}
@@ -1167,18 +2124,18 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
             if (cell === 0) return null;
             // Skip the cell being animated — FallingPiece renders there instead
             if (
-              fallingPiece &&
-              fallingPiece.x === x &&
-              fallingPiece.y === y &&
-              fallingPiece.z === z
+              renderedFallingPiece &&
+              renderedFallingPiece.x === x &&
+              renderedFallingPiece.y === y &&
+              renderedFallingPiece.z === z
             )
               return null;
             // Skip the last-placed piece — PulsePiece renders there instead
             if (
-              lastPlacedPiece &&
-              lastPlacedPiece.x === x &&
-              lastPlacedPiece.y === y &&
-              lastPlacedPiece.z === z
+              renderedLastPlacedPiece &&
+              renderedLastPlacedPiece.x === x &&
+              renderedLastPlacedPiece.y === y &&
+              renderedLastPlacedPiece.z === z
             )
               return null;
             // In assist mode, render reach / threat pieces with a faster pulse
@@ -1221,57 +2178,26 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
       ))}
 
       {/* Falling piece animation for the most recent player move */}
-      {fallingPiece && (
+      {renderedFallingPiece && (
         theme.id === "planet" ? (
           <PlanetFallingPiece
-            key={fallingPiece.id}
-            x={fallingPiece.x}
-            y={fallingPiece.y}
-            z={fallingPiece.z}
-            player={fallingPiece.player}
-            onDone={() => {
-              // Play landing sound + camera shake + sparks
-              playLand();
-              setShakeTrigger((n) => n + 1);
-              const [wx, wy, wz] = worldPos(fallingPiece.x, fallingPiece.y, fallingPiece.z);
-              const mat = fallingPiece.player === 1 ? theme.player1 : theme.player2;
-              setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
-              setLastPlacedPiece({
-                x: fallingPiece.x,
-                y: fallingPiece.y,
-                z: fallingPiece.z,
-                player: fallingPiece.player,
-              });
-              setFallingPiece(null);
-            }}
+            key={renderedFallingPiece.id}
+            x={renderedFallingPiece.x}
+            y={renderedFallingPiece.y}
+            z={renderedFallingPiece.z}
+            player={renderedFallingPiece.player}
+            onDone={() => handleFallingPieceDone(renderedFallingPiece)}
             theme={theme}
           />
         ) : (
           <FallingPiece
-            key={fallingPiece.id}
-            x={fallingPiece.x}
-            y={fallingPiece.y}
-            z={fallingPiece.z}
-            player={fallingPiece.player}
-            onLand={() => {
-              // Play landing sound
-              playLand();
-              // Camera shake
-              setShakeTrigger((n) => n + 1);
-              // Spark burst at landing position
-              const [wx, wy, wz] = worldPos(fallingPiece.x, fallingPiece.y, fallingPiece.z);
-              const mat = fallingPiece.player === 1 ? theme.player1 : theme.player2;
-              setSparks({ pos: [wx, wy, wz], color: mat.color, id: Date.now() });
-            }}
-            onDone={() => {
-              setLastPlacedPiece({
-                x: fallingPiece.x,
-                y: fallingPiece.y,
-                z: fallingPiece.z,
-                player: fallingPiece.player,
-              });
-              setFallingPiece(null);
-            }}
+            key={renderedFallingPiece.id}
+            x={renderedFallingPiece.x}
+            y={renderedFallingPiece.y}
+            z={renderedFallingPiece.z}
+            player={renderedFallingPiece.player}
+            onLand={() => handleFallingPieceLand(renderedFallingPiece)}
+            onDone={() => handleFallingPieceDone(renderedFallingPiece)}
             theme={theme}
           />
         )
@@ -1291,26 +2217,26 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
       )}
 
       {/* Heartbeat pulse on the last-placed ball */}
-      {lastPlacedPiece && (
+      {renderedLastPlacedPiece && (
         theme.id === "planet" ? (
           <PlanetPulsePiece
-            x={lastPlacedPiece.x}
-            y={lastPlacedPiece.y}
-            z={lastPlacedPiece.z}
-            player={lastPlacedPiece.player}
+            x={renderedLastPlacedPiece.x}
+            y={renderedLastPlacedPiece.y}
+            z={renderedLastPlacedPiece.z}
+            player={renderedLastPlacedPiece.player}
             isWinning={winSet.has(
-              `${lastPlacedPiece.x},${lastPlacedPiece.y},${lastPlacedPiece.z}`
+              `${renderedLastPlacedPiece.x},${renderedLastPlacedPiece.y},${renderedLastPlacedPiece.z}`
             )}
             theme={theme}
           />
         ) : (
           <PulsePiece
-            x={lastPlacedPiece.x}
-            y={lastPlacedPiece.y}
-            z={lastPlacedPiece.z}
-            player={lastPlacedPiece.player}
+            x={renderedLastPlacedPiece.x}
+            y={renderedLastPlacedPiece.y}
+            z={renderedLastPlacedPiece.z}
+            player={renderedLastPlacedPiece.player}
             isWinning={winSet.has(
-              `${lastPlacedPiece.x},${lastPlacedPiece.y},${lastPlacedPiece.z}`
+              `${renderedLastPlacedPiece.x},${renderedLastPlacedPiece.y},${renderedLastPlacedPiece.z}`
             )}
             theme={theme}
           />

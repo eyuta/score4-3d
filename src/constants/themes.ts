@@ -34,6 +34,9 @@ export interface SurfaceMaterial {
 
 export interface LightingConfig {
   ambientIntensity: number;
+  hemisphereIntensity?: number;
+  hemisphereSkyColor?: string;
+  hemisphereGroundColor?: string;
   directionalIntensity: number;
   directionalColor: string;
   /** Optional second directional light for fill/rim lighting from an opposite angle */
@@ -114,30 +117,30 @@ export interface ThemeConfig {
 const classic: ThemeConfig = {
   id: "classic",
   name: "Classic",
-  /** Gold — roughness 0.15 for a more polished, premium metallic sheen */
-  player1: { color: "#d4af37", roughness: 0.15, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
-  /** Silver — roughness 0.15 to match gold; polished mirror-like surface */
-  player2: { color: "#c0c0c0", roughness: 0.15, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.3, iridescenceIOR: 1.5 },
+  /** Gold — warmer and slightly glossier so it keeps a rich brass identity from top-down angles */
+  player1: { color: "#d4af37", roughness: 0.12, metalness: 1.0, baseEmissiveIntensity: 0, iridescence: 0.22, iridescenceIOR: 1.5 },
+  /** Silver — cooler and a bit rougher to avoid blending into gold under strong overhead lighting */
+  player2: { color: "#d2dbe8", roughness: 0.28, metalness: 0.86, baseEmissiveIntensity: 0, iridescence: 0.06, iridescenceIOR: 1.45 },
   /** Gold player wins → warm amber glow; Silver player wins → whitish glow */
   winColor: ["#fbbf24", "#e8e8ff"],
   /** White tint so the procedural wood grain texture shows its natural mahogany/walnut tones */
   boardMaterial: {
     color: "#ffffff",
-    roughness: 0.45,
+    roughness: 0.98,
     metalness: 0.0,
     transmission: 0,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.1,
+    clearcoat: 0,
+    clearcoatRoughness: 1,
     opacity: 1.0,
   },
-  /** Dark antique brass rod — clearly darker than gold/silver pieces so pieces stand out */
+  /** Wooden rod to match the classic solid wood board */
   rodMaterial: {
-    color: "#6B4713",
-    roughness: 0.3,
-    metalness: 0.8,
+    color: "#8d6038",
+    roughness: 0.92,
+    metalness: 0.0,
     transmission: 0,
-    clearcoat: 0.8,
-    clearcoatRoughness: 0.1,
+    clearcoat: 0.0,
+    clearcoatRoughness: 1.0,
     opacity: 1.0,
   },
   gridColor1: "#6b4c35",
@@ -145,86 +148,89 @@ const classic: ThemeConfig = {
   environmentPreset: "studio",
   /** Higher environment intensity for richer metallic reflections */
   environmentIntensity: 1.2,
-  sceneBackground: "#1e1e1e",
-  appBackground: "linear-gradient(135deg, #1a1a1a 0%, #222222 50%, #1a1a1a 100%)",
+  sceneBackground: "#3a342d",
+  appBackground: "linear-gradient(140deg, #494038 0%, #5a5046 48%, #3f3831 100%)",
   appTextColor: "#e2e8f0",
   bloom: { intensity: 0.2, luminanceThreshold: 0.6, luminanceSmoothing: 0.9 },
-  vignette: { offset: 0.3, darkness: 0.6 },
+  vignette: { offset: 1, darkness: 0 },
   /** SSAO enabled to add depth shadows at piece joints and rod bases for clear positional reading */
-  ssao: { enabled: true, radius: 0.12, intensity: 25, bias: 0.03 },
+  ssao: { enabled: true, radius: 0.07, intensity: 7, bias: 0.05 },
   lighting: {
     /** Raised ambient for better overall brightness */
-    ambientIntensity: 0.5,
+    ambientIntensity: 0.6,
+    hemisphereIntensity: 0.76,
+    hemisphereSkyColor: "#edd9bc",
+    hemisphereGroundColor: "#b58f67",
     /** Strong key light from upper-right diagonal for metallic highlights */
-    directionalIntensity: 1.0,
+    directionalIntensity: 0.74,
     directionalColor: "#ffe8c8",
     /** Fill light from the opposite upper-left angle for even tone and reduced harsh shadows */
-    directional2Intensity: 0.5,
+    directional2Intensity: 0.82,
     directional2Color: "#d0e8ff",
     pointLight1Color: "#fff5e0",
     pointLight1Intensity: 0.8,
     pointLight2Color: "#ffd9a0",
-    pointLight2Intensity: 0.4,
+    pointLight2Intensity: 0.72,
   },
 };
 
 const cyber: ThemeConfig = {
   id: "cyber",
   name: "Cyber",
-  /** Fluorescent blue — high emissive so neon bleeds into the glass rods via Bloom */
-  player1: { color: "#00f5ff", roughness: 0.0, metalness: 0.1, baseEmissiveIntensity: 3.0 },
-  /** Fluorescent pink — same treatment */
-  player2: { color: "#ff2d9b", roughness: 0.0, metalness: 0.1, baseEmissiveIntensity: 3.0 },
-  winColor: ["#f0ff00", "#f0ff00"],
-  /** Transparent glass board — fully refractive with a subtle cyan emissive glow so it catches neon bloom */
+  /** Neon magenta channel */
+  player1: { color: "#ff48e0", roughness: 0.08, metalness: 0.22, baseEmissiveIntensity: 1.55 },
+  /** Neon cyan channel */
+  player2: { color: "#35e8ff", roughness: 0.08, metalness: 0.22, baseEmissiveIntensity: 1.45 },
+  winColor: ["#ffb347", "#ffb347"],
+  /** Dark glass board — restrained glow to keep the scene heavy and calm */
   boardMaterial: {
-    color: "#80e8ff",
-    roughness: 0.0,
+    color: "#22143a",
+    roughness: 0.1,
     metalness: 0,
-    transmission: 1.0,
+    transmission: 0.9,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.0,
+    clearcoatRoughness: 0.06,
     opacity: 1.0,
     thickness: 0.3,
     ior: 1.5,
-    emissive: "#0077bb",
-    emissiveIntensity: 0.6,
+    emissive: "#1a1033",
+    emissiveIntensity: 0.22,
   },
-  /** Fully transparent glass rods with intense cyan emissive — bloom makes them glow like neon tubes */
+  /** Vertical rods mimic data channels — dark alloy with a subtle amber signal glow */
   rodMaterial: {
-    color: "#40d8ff",
-    roughness: 0.0,
+    color: "#2a3452",
+    roughness: 0.15,
     metalness: 0,
-    transmission: 1.0,
+    transmission: 0.82,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.0,
+    clearcoatRoughness: 0.1,
     opacity: 1.0,
     thickness: 0.2,
     ior: 1.5,
-    emissive: "#00e5ff",
-    emissiveIntensity: 2.5,
+    emissive: "#7fa7ff",
+    emissiveIntensity: 0.54,
   },
-  gridColor1: "#00ffff",
-  gridColor2: "#ff00aa",
+  gridColor1: "#35e8ff",
+  gridColor2: "#ff48e0",
   environmentPreset: "night",
   /** Near-zero environment intensity — the `night` preset is pitch-black; any higher washes out the dark bg */
-  environmentIntensity: 0.15,
-  sceneBackground: "#000000",
-  appBackground: "linear-gradient(135deg, #000000 0%, #000c22 50%, #000000 100%)",
-  appTextColor: "#e2e8f0",
-  bloom: { intensity: 2.5, luminanceThreshold: 0.1, luminanceSmoothing: 0.9 },
+  environmentIntensity: 0.1,
+  sceneBackground: "#1a2c4f",
+  appBackground: "radial-gradient(circle at 18% 24%, rgba(53,232,255,0.3) 0%, rgba(53,232,255,0) 40%), radial-gradient(circle at 80% 22%, rgba(255,72,224,0.32) 0%, rgba(255,72,224,0) 36%), radial-gradient(circle at 72% 72%, rgba(255,179,71,0.2) 0%, rgba(255,179,71,0) 34%), linear-gradient(145deg, #090412 0%, #160b2a 52%, #090513 100%)",
+  appTextColor: "#f2eaff",
+  bloom: { intensity: 1.85, luminanceThreshold: 0.1, luminanceSmoothing: 0.82 },
   vignette: { offset: 0.4, darkness: 0.9 },
   ssao: { enabled: false, radius: 0.1, intensity: 30, bias: 0.5 },
   /** Slightly dark exposure — makes blacks blacker and neon contrast punchier under ACES tonemapping */
-  toneMappingExposure: 0.8,
+  toneMappingExposure: 0.82,
   lighting: {
-    ambientIntensity: 0.05,
-    directionalIntensity: 0.3,
-    directionalColor: "#6090ff",
-    pointLight1Color: "#00ffff",
-    pointLight1Intensity: 1.5,
-    pointLight2Color: "#ff00aa",
-    pointLight2Intensity: 1.2,
+    ambientIntensity: 0.1,
+    directionalIntensity: 0.4,
+    directionalColor: "#b99eff",
+    pointLight1Color: "#ff48e0",
+    pointLight1Intensity: 1.35,
+    pointLight2Color: "#35e8ff",
+    pointLight2Intensity: 1.15,
   },
 };
 
@@ -239,22 +245,30 @@ const planet: ThemeConfig = {
   winColor: ["#f9d71c", "#f9d71c"],
   /** Glass board blending into space — near-fully transparent with subtle blue tint */
   boardMaterial: {
-    color: "#aabbdd",
-    roughness: 0.05,
+    color: "#b7caeb",
+    roughness: 0.08,
     metalness: 0,
     transmission: 0.85,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    clearcoatRoughness: 0.08,
+    thickness: 0.28,
+    ior: 1.46,
+    emissive: "#243a66",
+    emissiveIntensity: 0.12,
     opacity: 1.0,
   },
   /** Ultra-transparent glass rods so the planets inside are clearly visible */
   rodMaterial: {
-    color: "#aabbdd",
+    color: "#c0d8ff",
     roughness: 0.05,
     metalness: 0,
     transmission: 0.9,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    clearcoatRoughness: 0.06,
+    thickness: 0.18,
+    ior: 1.42,
+    emissive: "#3f6db7",
+    emissiveIntensity: 0.22,
     opacity: 1.0,
   },
   gridColor1: "#2a3a5c",
@@ -264,7 +278,7 @@ const planet: ThemeConfig = {
   useStars: true,
   sceneBackground: "#020818",
   appBackground:
-    "linear-gradient(135deg, #010510 0%, #040d28 40%, #080422 70%, #010510 100%)",
+    "linear-gradient(145deg, rgba(1, 4, 14, 0.72) 0%, rgba(3, 8, 24, 0.58) 45%, rgba(2, 5, 16, 0.78) 100%), url('/textures/planets/space_bg.svg') center / cover no-repeat fixed",
   appTextColor: "#c8d8f0",
   bloom: { intensity: 0.8, luminanceThreshold: 0.3, luminanceSmoothing: 0.9 },
   vignette: { offset: 0.35, darkness: 0.8 },

@@ -17,19 +17,19 @@ export function ThemeSelector() {
       className="flex items-center gap-1.5 rounded-xl px-3 py-2 border"
       style={{
         background: isDark
-          ? "rgba(255,255,255,0.05)"
+          ? "rgba(0,0,0,0.82)"
           : "rgba(0,0,0,0.06)",
         backdropFilter: "blur(12px)",
         WebkitBackdropFilter: "blur(12px)",
-        borderColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.12)",
+        borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.12)",
         boxShadow: isDark
-          ? "0 4px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.06)"
+          ? "0 8px 24px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.04)"
           : "0 4px 24px rgba(0,0,0,0.1), inset 0 1px 0 rgba(255,255,255,0.6)",
       }}
     >
       <span
         className="text-xs font-semibold tracking-widest uppercase mr-1 select-none cursor-default"
-        style={{ color: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)" }}
+        style={{ color: isDark ? "rgba(255,255,255,0.68)" : "rgba(0,0,0,0.58)" }}
       >
         Theme
       </span>
@@ -71,8 +71,8 @@ export function ThemeSelector() {
                   }
                 : {
                     background: "transparent",
-                    color: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)",
-                    border: "1px solid transparent",
+                    color: isDark ? "rgba(255,255,255,0.78)" : "rgba(0,0,0,0.6)",
+                    border: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid transparent",
                   }
             }
           >
