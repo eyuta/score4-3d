@@ -579,21 +579,22 @@ function PulsePiece({
 // Camera shake — briefly offsets camera position on landing impact
 // ---------------------------------------------------------------------------
 
-interface CameraShakeProps {
+interface ImpactShakeProps {
   trigger: number; // increment to fire a shake
+  groupRef: React.RefObject<THREE.Group | null>;
 }
 
-function CameraShake({ trigger }: CameraShakeProps) {
-  const { camera } = useThree();
+function ImpactShake({ trigger, groupRef }: ImpactShakeProps) {
   const tweenRef = useRef<gsap.core.Tween | null>(null);
 
   useEffect(() => {
     if (trigger === 0) return;
+    const group = groupRef.current;
+    if (!group) return;
     tweenRef.current?.kill();
 
-    // Capture current camera position as the baseline for this shake.
-    // This preserves the latest orbit/zoom state and prevents snapping back.
-    const origin = camera.position.clone();
+    // Shake board content instead of camera to avoid OrbitControls conflicts.
+    const origin = group.position.clone();
     const obj = { t: 0 };
     tweenRef.current = gsap.to(obj, {
       t: 1,
@@ -602,15 +603,15 @@ function CameraShake({ trigger }: CameraShakeProps) {
       onUpdate: () => {
         const decay = Math.exp(-obj.t * 10);
         const freq = 40;
-        camera.position.x = origin.x + Math.sin(obj.t * freq) * 0.06 * decay;
-        camera.position.y = origin.y + Math.cos(obj.t * freq * 1.3) * 0.04 * decay;
+        group.position.x = origin.x + Math.sin(obj.t * freq) * 0.06 * decay;
+        group.position.y = origin.y + Math.cos(obj.t * freq * 1.3) * 0.04 * decay;
       },
       onComplete: () => {
-        camera.position.copy(origin);
+        group.position.copy(origin);
       },
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trigger]);
+  }, [trigger, groupRef]);
 
   return null;
 }
@@ -1479,6 +1480,7 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
   // Camera shake + sparks state
   const [shakeTrigger, setShakeTrigger] = useState(0);
   const [sparks, setSparks] = useState<{ pos: [number, number, number]; color: string; id: number } | null>(null);
+  const boardShakeRef = useRef<THREE.Group>(null);
 
   // Sound
   const { playLand, playWin, playSelect, playConfirm } = useSound();
@@ -2132,6 +2134,8 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
         />
       )}
 
+      <group ref={boardShakeRef}>
+
       {/* Base board */}
       {theme.id === "classic" && woodTopTexture && woodSideTexture && (
         <mesh position={[0, classicPlinthCenterY, 0]} receiveShadow castShadow>
@@ -2227,6 +2231,7 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
               transparent
               opacity={0.2}
               blending={THREE.MultiplyBlending}
+              premultipliedAlpha
               depthWrite={false}
               alphaTest={0.03}
             />
@@ -2309,15 +2314,14 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
               );
             }
             const pieceProps = {
-              key: `piece-${x}-${y}-${z}`,
               x, y, z,
               player: cell as Player,
               isWinning: winSet.has(key),
               theme,
             };
             return theme.id === "planet"
-              ? <PlanetPiece {...pieceProps} />
-              : <Piece {...pieceProps} />;
+              ? <PlanetPiece key={`piece-${x}-${y}-${z}`} {...pieceProps} />
+              : <Piece key={`piece-${x}-${y}-${z}`} {...pieceProps} />;
           })
         )
       )}
@@ -2356,8 +2360,8 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
         )
       )}
 
-      {/* Camera shake effect on piece landing */}
-      <CameraShake trigger={shakeTrigger} />
+      {/* Board shake effect on piece landing */}
+      <ImpactShake trigger={shakeTrigger} groupRef={boardShakeRef} />
 
       {/* Landing spark particles */}
       {sparks && (
@@ -2405,6 +2409,8 @@ function Board3DScene({ gameState, onMove, assistMode, isAiTurn }: Board3DProps)
         />
       ))}
 
+      </group>
+
       <OrbitControls ref={orbitControlsRef} enablePan={false} minDistance={8} maxDistance={30} />
 
       {/* Post-processing: bloom + vignette driven by theme; SSAO for toy-depth themes.
@@ -2433,7 +2439,7 @@ export function Board3D({ gameState, onMove, assistMode, isAiTurn }: Board3DProp
     <div style={{ width: "100%", height: "580px" }}>
       <Canvas
         camera={{ position: [7, 7, 10], fov: 45 }}
-        shadows
+        shadows={{ type: THREE.PCFShadowMap }}
         dpr={[1, 2]}
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
       >

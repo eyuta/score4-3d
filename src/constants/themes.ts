@@ -237,6 +237,8 @@ const cyber: ThemeConfig = {
 };
 
 
+const PLANET_BG_URL = `${import.meta.env.BASE_URL}textures/planets/space_bg.svg`;
+
 const planet: ThemeConfig = {
   id: "planet",
   name: "Planet",
@@ -280,7 +282,7 @@ const planet: ThemeConfig = {
   useStars: true,
   sceneBackground: "#020818",
   appBackground:
-    "linear-gradient(145deg, rgba(1, 4, 14, 0.72) 0%, rgba(3, 8, 24, 0.58) 45%, rgba(2, 5, 16, 0.78) 100%), url('/textures/planets/space_bg.svg') center / cover no-repeat fixed",
+    `linear-gradient(145deg, rgba(1, 4, 14, 0.72) 0%, rgba(3, 8, 24, 0.58) 45%, rgba(2, 5, 16, 0.78) 100%), url('${PLANET_BG_URL}') center / cover no-repeat fixed`,
   appTextColor: "#c8d8f0",
   bloom: { intensity: 0.8, luminanceThreshold: 0.3, luminanceSmoothing: 0.9 },
   vignette: { offset: 0.35, darkness: 0.8 },
